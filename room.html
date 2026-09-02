@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Room — Online Photobooth</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <main class="landing">
+    <h1>Room <span id="room-id"></span></h1>
+    <p class="tagline" id="role-label"></p>
+
+    <div id="error-box" class="error-box hidden">
+      <p id="error-message"></p>
+      <button id="retry-btn" type="button">Try again</button>
+    </div>
+
+    <section id="stage-area" class="hidden">
+      <div id="proximity-warning" class="proximity-warning hidden" role="alert">
+        You are too close to the camera.
+      </div>
+      <div class="canvas-wrapper">
+        <canvas id="stage-canvas" class="stage-canvas"></canvas>
+        <div id="flash-overlay" class="flash-overlay hidden"></div>
+        <div id="countdown-overlay" class="countdown-overlay hidden">
+          <div id="countdown-title" class="countdown-title">Get ready</div>
+          <span id="countdown-number" class="countdown-number"></span>
+        </div>
+      </div>
+      <div id="bg-picker" class="bg-picker" role="toolbar" aria-label="Background"></div>
+      <div id="layout-picker" class="layout-picker" role="toolbar" aria-label="Photo layout"></div>
+      <div id="filter-picker" class="filter-picker" role="toolbar" aria-label="AR Filter"></div>
+      <div id="capture-progress" class="capture-progress hidden">
+        <div id="capture-bar" class="capture-bar"></div>
+        <span id="capture-label" class="capture-label"></span>
+      </div>
+    </section>
+
+    <section id="review-area" class="card hidden">
+      <div id="selection-phase">
+        <h2>Choose your photos</h2>
+        <p id="selection-counter" class="tagline">Select 4 photos for your strip</p>
+        <div id="burst-grid" class="burst-grid"></div>
+        <button id="confirm-selection-btn" type="button" class="hidden">Confirm Selection</button>
+      </div>
+
+      <div id="strip-customization" class="hidden">
+        <h3>Customize your strip</h3>
+
+        <div class="strip-controls">
+          <label>Strip Theme</label>
+          <div id="strip-theme-picker" class="strip-theme-picker" role="toolbar" aria-label="Strip theme"></div>
+
+          <label for="strip-caption-input">Custom caption (optional)</label>
+          <input id="strip-caption-input" type="text" placeholder="e.g. Best friends forever" maxlength="40" />
+        </div>
+
+        <div class="strip-preview-wrapper">
+          <canvas id="strip-canvas" class="strip-canvas"></canvas>
+        </div>
+
+        <div class="action-buttons">
+          <button id="download-strip-btn" type="button">Download Photo Strip (PNG)</button>
+          <button id="download-recap-btn" type="button">Generate Recap Video</button>
+          <button id="retake-btn" type="button" class="btn-secondary">Retake Photos</button>
+        </div>
+
+        <div id="recap-progress-container" class="capture-progress hidden">
+          <div id="recap-bar" class="capture-bar"></div>
+          <span id="recap-label" class="capture-label">Generating video…</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="controls" class="card hidden">
+      <div id="ready-status" class="message"></div>
+      <button id="ready-btn" type="button">Ready</button>
+      <button id="start-btn" type="button" class="hidden">Start countdown</button>
+    </section>
+
+    <p id="peer-status" class="message">Starting camera…</p>
+    <p id="participants" class="message"></p>
+
+    <p class="tagline"><a href="/">← Back to lobby</a></p>
+  </main>
+
+  <script type="module" src="/src/room.js"></script>
+</body>
+</html>

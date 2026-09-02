@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="gardenWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#064e3b"/>
+      <stop offset="40%" stop-color="#065f46"/>
+      <stop offset="80%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#022c22"/>
+    </linearGradient>
+    <radialGradient id="sunbeam" cx="0.8" cy="0.2" r="0.8">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#86efac" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#064e3b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Rich Greenhouse Forest Tone -->
+  <rect width="1280" height="720" fill="url(#gardenWall)"/>
+  <rect width="1280" height="720" fill="url(#sunbeam)"/>
+  <!-- Defocused Natural Foliage & Leaves in Background -->
+  <g fill="#022c22" opacity="0.6">
+    <!-- Left Monstera / Palm Fronds (Soft Out of Focus) -->
+    <path d="M 0 0 Q 180 80 240 280 Q 140 220 0 340 Z"/>
+    <path d="M 0 160 Q 220 220 280 440 Q 180 380 0 520 Z"/>
+    <path d="M 0 380 Q 240 460 300 700 Q 160 620 0 720 Z"/>
+    <!-- Right Lush Foliage -->
+    <path d="M 1280 0 Q 1100 80 1040 280 Q 1140 220 1280 340 Z"/>
+    <path d="M 1280 180 Q 1060 260 1000 480 Q 1120 420 1280 560 Z"/>
+    <path d="M 1280 420 Q 1040 500 980 720 Q 1140 660 1280 720 Z"/>
+  </g>
+  <!-- Soft Sunlight Dust Motes / Bokeh -->
+  <g opacity="0.28">
+    <circle cx="840" cy="220" r="48" fill="#fef08a"/>
+    <circle cx="940" cy="310" r="32" fill="#fef08a"/>
+    <circle cx="720" cy="180" r="58" fill="#d9f99d"/>
+    <circle cx="580" cy="280" r="42" fill="#fef08a"/>
+    <circle cx="440" cy="210" r="50" fill="#86efac"/>
+  </g>
+</svg>

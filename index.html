@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Photobooth</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <main class="landing">
+    <h1>Online Photobooth</h1>
+    <p class="tagline">Two people. One frame. Zero storage.</p>
+
+    <section class="card">
+      <h2>Create a room</h2>
+      <form id="create-form">
+        <label for="create-passcode">Room passcode (share it with your guest)</label>
+        <input
+          id="create-passcode"
+          type="password"
+          autocomplete="new-password"
+          minlength="4"
+          maxlength="64"
+          placeholder="Passcode"
+          required
+        />
+        <button type="submit" id="create-btn">Create room</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Join a room</h2>
+      <form id="join-form">
+        <label for="join-room-id">Room code</label>
+        <input
+          id="join-room-id"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="e.g. K7M2XQ"
+          required
+        />
+        <label for="join-passcode">Passcode</label>
+        <input
+          id="join-passcode"
+          type="password"
+          autocomplete="current-password"
+          placeholder="Passcode"
+          required
+        />
+        <button type="submit" id="join-btn">Join room</button>
+      </form>
+    </section>
+
+    <p id="message" class="message" role="status"></p>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

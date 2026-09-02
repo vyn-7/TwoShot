@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bistroBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="40%" stop-color="#1e1b4b"/>
+      <stop offset="80%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="bokehGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="35%" stop-color="#fef08a" stop-opacity="0.75"/>
+      <stop offset="70%" stop-color="#f59e0b" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Moody Bistro Ambience -->
+  <rect width="1280" height="720" fill="url(#bistroBg)"/>
+  <!-- Distant Warm Cafe Wall / Wood Textures Blur -->
+  <rect y="420" width="1280" height="300" fill="#18181b" opacity="0.6"/>
+  <!-- Hanging String Lights Line (Curved) -->
+  <path d="M -50,60 Q 300,160 640,90 Q 980,170 1330,80" fill="none" stroke="#64748b" stroke-width="1.5" opacity="0.4"/>
+  <path d="M -50,150 Q 280,240 680,180 Q 1020,250 1330,160" fill="none" stroke="#64748b" stroke-width="1.5" opacity="0.3"/>
+  <!-- Realistic Bokeh Fairy Lights -->
+  <g>
+    <!-- Foreground Big Bokeh -->
+    <circle cx="120" cy="180" r="50" fill="url(#bokehGlow)"/>
+    <circle cx="320" cy="220" r="65" fill="url(#bokehGlow)"/>
+    <circle cx="540" cy="160" r="58" fill="url(#bokehGlow)"/>
+    <circle cx="760" cy="210" r="70" fill="url(#bokehGlow)"/>
+    <circle cx="980" cy="170" r="55" fill="url(#bokehGlow)"/>
+    <circle cx="1180" cy="200" r="62" fill="url(#bokehGlow)"/>
+    <!-- Midground Bokeh -->
+    <circle cx="220" cy="120" r="35" fill="url(#bokehGlow)" opacity="0.8"/>
+    <circle cx="440" cy="110" r="40" fill="url(#bokehGlow)" opacity="0.8"/>
+    <circle cx="640" cy="90" r="38" fill="url(#bokehGlow)" opacity="0.8"/>
+    <circle cx="860" cy="130" r="42" fill="url(#bokehGlow)" opacity="0.8"/>
+    <circle cx="1080" cy="100" r="36" fill="url(#bokehGlow)" opacity="0.8"/>
+    <!-- Ambient Background Depth Flares -->
+    <circle cx="380" cy="360" r="80" fill="url(#bokehGlow)" opacity="0.25"/>
+    <circle cx="890" cy="340" r="95" fill="url(#bokehGlow)" opacity="0.25"/>
+    <circle cx="620" cy="460" r="110" fill="url(#bokehGlow)" opacity="0.18"/>
+  </g>
+</svg>

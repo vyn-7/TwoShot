@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Playwright
+/playwright-report
+.playwright-mcp
+
+# Tests
+tests/
+
+# Database
+schema.sql
+
+# Documentation
+AGENTS.md
+PROJECT_PLAN.md
+
+# Vercel
+.vercel
+
+# Logs / OS noise
+*.log
+.DS_Store

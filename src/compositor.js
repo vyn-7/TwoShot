@@ -1,0 +1,279 @@
+// Scales src to fully cover dst, centered (like CSS object-fit: cover).
+export function fitCover(srcW, srcH, dstW, dstH) {
+  const scale = Math.max(dstW / srcW, dstH / srcH);
+  const w = srcW * scale;
+  const h = srcH * scale;
+  return { x: (dstW - w) / 2, y: (dstH - h) / 2, w, h };
+}
+
+// Converts a person-confidence mask (Float32Array, 0..1 per pixel) into
+// RGBA bytes: white pixels whose alpha equals the confidence. Confidence
+// below the noise floor is dropped entirely; a small blur baked into the
+// alpha channel feathers the edge so cutouts don't look jagged — done here,
+// once per mask update, so the render loop never pays for canvas filters.
+export const MASK_NOISE_FLOOR = 0.25;
+
+export function personMaskToImageData(data, width, height) {
+  const n = width * height;
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    let conf = data[i];
+    if (conf < MASK_NOISE_FLOOR) conf = 0;
+    else if (conf > 1) conf = 1;
+    out[i * 4] = 255;
+    out[i * 4 + 1] = 255;
+    out[i * 4 + 2] = 255;
+    out[i * 4 + 3] = Math.round(conf * 255);
+  }
+  featherAlpha(out, width, height);
+  return out;
+}
+
+// Separable [1,2,1]/4 pass over the alpha channel only.
+function featherAlpha(rgba, w, h) {
+  const alpha = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) alpha[i] = rgba[i * 4 + 3];
+
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const l = alpha[row + Math.max(0, x - 1)];
+      const c = alpha[row + x];
+      const r = alpha[row + Math.min(w - 1, x + 1)];
+      tmp[row + x] = (l + 2 * c + r) / 4;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = tmp[Math.max(0, y - 1) * w + x];
+      const c = tmp[y * w + x];
+      const d = tmp[Math.min(h - 1, y + 1) * w + x];
+      out[y * w + x] = (u + 2 * c + d) / 4;
+    }
+  }
+  for (let i = 0; i < w * h; i++) rgba[i * 4 + 3] = out[i];
+}
+
+// Final mask pixel production for the current pipeline. Kept as a named
+// hook so heavier per-frame processing can slot in later without touching
+// the render path.
+export function buildMaskPixels(confidence, width, height) {
+  return personMaskToImageData(confidence, width, height);
+}
+
+function makeCanvas(width, height) {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  return c;
+}
+
+function resizeIfNeeded(canvas, w, h) {
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+
+function drawBackground(ctx, background, w, h) {
+  ctx.globalCompositeOperation = 'source-over';
+  if (background.kind === 'image' && background.img) {
+    const r = fitCover(background.img.naturalWidth, background.img.naturalHeight, w, h);
+    ctx.drawImage(background.img, r.x, r.y, r.w, r.h);
+  } else {
+    ctx.fillStyle = background.value;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+export function createCompositor(canvas, width = 1280, height = 720) {
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  let background = { kind: 'color', value: '#12121a' };
+  let bgStamp = 0;
+  const scratch = makeCanvas(1, 1); // holds mask data at native size
+  const slotCanvases = new Map();
+  const wrapCanvases = new Map();
+  const ringCanvases = new Map();
+  const wrapCache = new Map(); // key -> { maskObj, stamp }
+  const uploaded = new Map(); // key -> mask object already in scratch
+
+  // Subtle "light wrapping": a soft, blurred copy of the background bleeds
+  // onto the person's silhouette edge, mimicking real light spill and
+  // hiding any residual cutout hardness. Built once per mask/background
+  // change, not per frame.
+  const LIGHT_WRAP_ALPHA = 0.35;
+
+  function sizedCanvas(map, key, w, h) {
+    let c = map.get(key);
+    if (!c) {
+      c = makeCanvas(w, h);
+      map.set(key, c);
+    }
+    resizeIfNeeded(c, w, h);
+    return c;
+  }
+
+  function drawBackgroundInto(cctx, w, h) {
+    if (background.kind === 'image' && background.img) {
+      const r = fitCover(
+        background.img.naturalWidth,
+        background.img.naturalHeight,
+        w,
+        h
+      );
+      cctx.filter = 'blur(14px)';
+      cctx.drawImage(background.img, r.x, r.y, r.w, r.h);
+      cctx.filter = 'none';
+    } else {
+      cctx.fillStyle = background.value;
+      cctx.fillRect(0, 0, w, h);
+    }
+  }
+
+  function lightWrapRing(key, maskObj, w, h) {
+    const cached = wrapCache.get(key);
+    if (cached && cached.maskObj === maskObj && cached.stamp === bgStamp) {
+      return ringCanvases.get(key);
+    }
+    wrapCache.set(key, { maskObj, stamp: bgStamp });
+
+    const wrap = sizedCanvas(wrapCanvases, key, w, h);
+    const wc = wrap.getContext('2d');
+    wc.globalCompositeOperation = 'source-over';
+    wc.clearRect(0, 0, w, h);
+    drawBackgroundInto(wc, w, h);
+
+    const ring = sizedCanvas(ringCanvases, key, w, h);
+    const rc = ring.getContext('2d');
+    rc.globalCompositeOperation = 'source-over';
+    rc.clearRect(0, 0, w, h);
+    rc.filter = 'blur(10px)';
+    rc.drawImage(scratch, 0, 0, w, h);
+    rc.filter = 'blur(1px)';
+    rc.globalCompositeOperation = 'destination-out';
+    rc.drawImage(scratch, 0, 0, w, h);
+    rc.filter = 'none';
+    rc.globalCompositeOperation = 'source-in';
+    rc.drawImage(wrap, 0, 0);
+    return ring;
+  }
+
+  // 'together' — both cutouts share one full-bleed background, scaled to a
+  // common height and anchored to the bottom edge, host left of guest.
+  // 'split'  — classic side-by-side halves (kept for photo-strip layouts).
+  let layoutMode = 'together';
+
+  const TOGETHER_HEIGHT = 0.85;   // person height as fraction of canvas
+  const TOGETHER_CENTERS = { host: 0.37, guest: 0.63 };
+
+  function computeRects(activeEntries) {
+    if (layoutMode !== 'together') {
+      const keys = activeEntries.map((e) => e.key);
+      if (keys.length <= 1) {
+        return { [keys[0] ?? 'host']: { x: 0, y: 0, w: width, h: height } };
+      }
+      const half = Math.floor(width / 2);
+      return {
+        host: { x: 0, y: 0, w: half, h: height },
+        guest: { x: half, y: 0, w: width - half, h: height }
+      };
+    }
+
+    const targetH = Math.round(height * TOGETHER_HEIGHT);
+    const rects = {};
+    for (const entry of activeEntries) {
+      if (!entry.sourceH) continue;
+      const scale = targetH / entry.sourceH;
+      const w = Math.max(2, Math.round(entry.sourceW * scale));
+      const centerFrac = TOGETHER_CENTERS[entry.key] ?? 0.5;
+      let x = Math.round(width * centerFrac - w / 2);
+      x = Math.max(0, Math.min(width - w, x));
+      rects[entry.key] = { x, y: height - targetH, w, h: targetH };
+    }
+    return rects;
+  }
+
+  // entries: [{ key, source, sourceW, sourceH, mask?, landmarks? }] where source is any
+  // drawable and mask is { data?, pixels?, width, height } — pixels wins
+  // when present and is only re-uploaded to the GPU when the mask changes.
+  // filterDrawFn(entries, slotCanvas, slotCtx, slotW, slotH) is called after
+  // masking, allowing AR filter overlays to be drawn on each slot before it
+  // is composited onto the main canvas.
+  function render(entries, filterDrawFn) {
+    drawBackground(ctx, background, width, height);
+
+    const active = entries.filter((e) => e.source && e.sourceW > 0);
+    if (active.length === 0) return;
+
+    const rects = computeRects(active);
+
+    for (const entry of active) {
+      const rect = rects[entry.key];
+      const sc = sizedCanvas(slotCanvases, entry.key, Math.max(1, rect.w), Math.max(1, rect.h));
+      const sctx = sc.getContext('2d');
+
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.clearRect(0, 0, sc.width, sc.height);
+      const cover = fitCover(entry.sourceW, entry.sourceH, sc.width, sc.height);
+      sctx.filter = 'brightness(1.10) contrast(1.04) saturate(1.06)';
+      sctx.drawImage(entry.source, cover.x, cover.y, cover.w, cover.h);
+      sctx.filter = 'none';
+
+      const mask = entry.mask;
+      if (mask && (mask.pixels || mask.data)) {
+        if (uploaded.get(entry.key) !== mask) {
+          resizeIfNeeded(scratch, mask.width, mask.height);
+          const rgba =
+            mask.pixels ?? personMaskToImageData(mask.data, mask.width, mask.height);
+          scratch
+            .getContext('2d')
+            .putImageData(new ImageData(rgba, mask.width, mask.height), 0, 0);
+          uploaded.set(entry.key, mask);
+        }
+
+        sctx.globalCompositeOperation = 'destination-in';
+        // The alpha is pre-feathered at update time; plain scaling keeps
+        // this hot path free of canvas filters.
+        sctx.drawImage(scratch, 0, 0, sc.width, sc.height);
+        sctx.globalCompositeOperation = 'source-over';
+
+        if (mask.pixels) {
+          const ring = lightWrapRing(entry.key, mask, sc.width, sc.height);
+          if (ring) {
+            sctx.save();
+            sctx.globalAlpha = LIGHT_WRAP_ALPHA;
+            sctx.drawImage(ring, 0, 0);
+            sctx.restore();
+          }
+        }
+      }
+
+      // Draw AR filter overlay after masking
+      if (filterDrawFn && entry.landmarks) {
+        filterDrawFn(entry, sctx, sc.width, sc.height, cover);
+      }
+
+      ctx.drawImage(sc, rect.x, rect.y);
+    }
+  }
+
+  return {
+    render,
+    setBackground(next) {
+      background = next;
+      bgStamp++;
+    },
+    setLayout(mode) {
+      if (mode === 'together' || mode === 'split') {
+        layoutMode = mode;
+      }
+    },
+    getLayout() {
+      return layoutMode;
+    }
+  };
+}
