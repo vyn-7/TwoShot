@@ -29,7 +29,25 @@ const role = params.get('role') === 'guest' ? 'guest' : 'host';
 
 document.getElementById('room-id').textContent = roomId;
 document.getElementById('role-label').textContent =
-  role === 'host' ? 'You are the host' : 'You are the guest';
+  role === 'host' ? 'You are the host — share the code above with your guest.' : 'You are the guest — get comfortable, the host starts the countdown.';
+
+// Role badge + click-to-copy room chip (progressive enhancement)
+const roleBadge = document.getElementById('role-badge');
+if (roleBadge) {
+  roleBadge.textContent = role.toUpperCase();
+  roleBadge.classList.toggle('guest', role === 'guest');
+}
+document.getElementById('room-chip')?.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(roomId);
+    const chip = document.getElementById('room-chip');
+    const original = chip.innerHTML;
+    chip.innerHTML = 'COPIED ✓';
+    setTimeout(() => { chip.innerHTML = original; }, 1200);
+  } catch {
+    // Clipboard unavailable — code stays visible for manual copy
+  }
+});
 
 const statusEl = document.getElementById('peer-status');
 const participantsEl = document.getElementById('participants');
@@ -73,6 +91,7 @@ function showError(message) {
   stageArea.classList.add('hidden');
   reviewArea.classList.add('hidden');
   controlsEl.classList.add('hidden');
+  document.getElementById('sidebar')?.classList.add('hidden');
   errorMessageEl.textContent = message;
 }
 
@@ -215,8 +234,24 @@ async function startSession(roomWatcher) {
   hideError();
   stageArea.classList.remove('hidden');
   controlsEl.classList.remove('hidden');
+  document.getElementById('sidebar')?.classList.remove('hidden');
 
-  const compositor = createCompositor(canvas);
+  // Device capability detection for performance tuning
+  const isLowEnd = (() => {
+    if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) return true;
+    if (navigator.deviceMemory && navigator.deviceMemory <= 4) return true;
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (gl) {
+      const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+      if (debugInfo) {
+        const gpu = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+        if (/SwiftShader|Intel|llvmpipe|Mesa/i.test(gpu)) return true;
+      }
+    }
+    return false;
+  })();
+
+  const compositor = createCompositor(canvas, 1280, 720, isLowEnd);
   const slots = {
     host: { key: 'host', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false },
     guest: { key: 'guest', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false }
@@ -229,6 +264,7 @@ async function startSession(roomWatcher) {
   // WebRTC Data Channel manager
   let dataChannelManager = null;
   let capturedFrames = [];
+  let totalShots = 4;
 
   const remoteCallbacks = {
     onRemoteStream(stream) {
@@ -257,6 +293,7 @@ async function startSession(roomWatcher) {
         stripCaptionInput.value = currentCaption;
         if (selectionConfirmed) scheduleStripPreview();
       } else if (msg.type === 'frames-ready') {
+        totalShots = msg.totalShots || 4;
         buildBurstGrid();
       } else if (msg.type === 'filter') {
         remoteFilterId = msg.filterId || 'none';
@@ -518,7 +555,7 @@ async function startSession(roomWatcher) {
     startBtn.disabled = true;
 
     capturedFrames = [];
-    const totalShots = selectedLayout.shots + 2;
+    totalShots = selectedLayout.shots + 2;
 
     for (let shotIndex = 0; shotIndex < totalShots; shotIndex++) {
       const shotStartAtMs = sessionStartAtMs + (shotIndex * SHOT_INTERVAL_MS);
@@ -582,7 +619,7 @@ async function startSession(roomWatcher) {
 
     // Sync selection from host to guest via data channel, then show review screen
     if (role === 'host' && dataChannelManager?.isOpen()) {
-      dataChannelManager.sendJson({ type: 'frames-ready', count: capturedFrames.length });
+      dataChannelManager.sendJson({ type: 'frames-ready', count: capturedFrames.length, totalShots });
     }
 
     selectedIndices = [];
@@ -660,6 +697,11 @@ async function startSession(roomWatcher) {
   function updateBurstSelection() {
     const minSelect = Math.min(4, capturedFrames.length);
     selectionCounterEl.textContent = `Select ${minSelect} photos for your strip (${selectedIndices.length}/${minSelect} selected)`;
+    const meterFill = document.getElementById('selection-meter-fill');
+    if (meterFill) {
+      const pct = minSelect > 0 ? Math.min(100, (selectedIndices.length / minSelect) * 100) : 0;
+      meterFill.style.width = `${pct}%`;
+    }
 
     confirmSelectionBtn.classList.toggle('hidden', selectedIndices.length < minSelect);
 
@@ -780,7 +822,14 @@ async function startSession(roomWatcher) {
     recapProgressContainer.classList.remove('hidden');
 
     try {
-      const videoBlob = await generateRecapVideo(capturedFrames, (pct) => {
+      const videoBlob = await generateRecapVideo({
+        frames: capturedFrames,
+        selectedIndices,
+        totalShots,
+        themeId: currentThemeId,
+        caption: currentCaption,
+        layoutType: selectedLayout.id === '2x2' ? 'grid' : 'vertical'
+      }, (pct) => {
         recapBar.style.width = `${pct}%`;
         recapLabel.textContent = `Generating video… ${pct}%`;
       });
@@ -835,11 +884,15 @@ async function startSession(roomWatcher) {
   let segBusy = false;
   let segClock = 1;
 
-  // Dedicated offscreen canvas for high-performance MediaPipe inference
+  // Lower segmentation resolution on low-end devices
   const segCanvas = document.createElement('canvas');
-  segCanvas.width = 384;
-  segCanvas.height = 216;
+  segCanvas.width = isLowEnd ? 256 : 384;
+  segCanvas.height = isLowEnd ? 144 : 216;
   const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Throttle intervals based on device capability
+  const SEG_INTERVAL = isLowEnd ? 55 : 35;   // ms between segmentation frames
+  const FACE_INTERVAL = isLowEnd ? 120 : 70;  // ms between face detection frames
 
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;
@@ -876,7 +929,7 @@ async function startSession(roomWatcher) {
     if (segBusy || !segmenter) return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
-      (s) => s.video && s.video.readyState >= 2 && s.video.videoWidth > 0 && (now - s.lastSegAt >= 35)
+      (s) => s.video && s.video.readyState >= 2 && s.video.videoWidth > 0 && (now - s.lastSegAt >= SEG_INTERVAL)
     );
     if (candidates.length === 0) return;
     const slot = candidates.reduce((a, b) => (a.lastSegAt <= b.lastSegAt ? a : b));
@@ -893,7 +946,7 @@ async function startSession(roomWatcher) {
               data: smoothed.data,
               width: smoothed.width,
               height: smoothed.height,
-              pixels: buildMaskPixels(smoothed.data, smoothed.width, smoothed.height)
+              pixels: buildMaskPixels(smoothed.data, smoothed.width, smoothed.height, isLowEnd)
             };
             const proximity = computeProximity(smoothed.data, smoothed.height);
             slot.isClose = proximity.isClose;
@@ -919,7 +972,7 @@ async function startSession(roomWatcher) {
     if (currentFilterId === 'none' && remoteFilterId === 'none') return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
-      (s) => s.video && s.video.readyState >= 2 && s.video.videoWidth > 0 && (now - s.lastFaceAt >= 70)
+      (s) => s.video && s.video.readyState >= 2 && s.video.videoWidth > 0 && (now - s.lastFaceAt >= FACE_INTERVAL)
     );
     if (candidates.length === 0) return;
     const slot = candidates.reduce((a, b) => (a.lastFaceAt <= b.lastFaceAt ? a : b));
@@ -951,7 +1004,17 @@ async function startSession(roomWatcher) {
     return entries;
   }
 
+  let lastFrameTime = 0;
+  const MIN_FRAME_INTERVAL = isLowEnd ? 33 : 0; // ~30fps cap on low-end
+
   function frame() {
+    const now = performance.now();
+    if (now - lastFrameTime < MIN_FRAME_INTERVAL) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastFrameTime = now;
+
     trySegment();
     tryDetectFaces();
     compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {

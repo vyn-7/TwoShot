@@ -2,6 +2,33 @@ import './style.css';
 
 const messageEl = document.getElementById('message');
 
+// Segmented Create / Join tabs (progressive enhancement — forms work without JS tabs)
+const tabCreate = document.getElementById('tab-create');
+const tabJoin = document.getElementById('tab-join');
+const paneCreate = document.getElementById('pane-create');
+const paneJoin = document.getElementById('pane-join');
+
+function selectTab(which) {
+  const showCreate = which !== 'join';
+  tabCreate?.classList.toggle('tab-active', showCreate);
+  tabJoin?.classList.toggle('tab-active', !showCreate);
+  tabCreate?.setAttribute('aria-selected', String(showCreate));
+  tabJoin?.setAttribute('aria-selected', String(!showCreate));
+  if (paneCreate) paneCreate.hidden = !showCreate;
+  if (paneJoin) paneJoin.hidden = showCreate;
+}
+
+tabCreate?.addEventListener('click', () => selectTab('create'));
+tabJoin?.addEventListener('click', () => selectTab('join'));
+
+// Keep room codes uppercase + URL-safe as the user types
+document.getElementById('join-room-id')?.addEventListener('input', (e) => {
+  const el = e.target;
+  const start = el.selectionStart;
+  el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  try { el.setSelectionRange(start, start); } catch { /* noop */ }
+});
+
 function showMessage(text, isError = false) {
   messageEl.textContent = text;
   messageEl.classList.toggle('error', isError);

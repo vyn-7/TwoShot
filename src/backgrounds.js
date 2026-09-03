@@ -38,8 +38,8 @@ export function renderBackgroundPicker(container, activeId, onSelect) {
     btn.className =
       'swatch' + (bg.id === activeId ? ' swatch-active' : '');
     btn.dataset.bgId = bg.id;
-    btn.title = bg.id;
-    btn.setAttribute('aria-label', `Background: ${bg.id}`);
+    btn.title = bg.label;
+    btn.setAttribute('aria-label', `Background: ${bg.label}`);
     if (bg.type === 'color') {
       btn.style.background = bg.value;
     } else {

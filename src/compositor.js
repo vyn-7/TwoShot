@@ -59,8 +59,13 @@ function featherAlpha(rgba, w, h) {
 // Final mask pixel production for the current pipeline. Kept as a named
 // hook so heavier per-frame processing can slot in later without touching
 // the render path.
-export function buildMaskPixels(confidence, width, height) {
-  return personMaskToImageData(confidence, width, height);
+// fastMode: skips featherAlpha for a ~3x speedup on low-end devices.
+export function buildMaskPixels(confidence, width, height, fastMode = false) {
+  const rgba = personMaskToImageData(confidence, width, height);
+  if (!fastMode) {
+    featherAlpha(rgba, width, height);
+  }
+  return rgba;
 }
 
 function makeCanvas(width, height) {
@@ -88,7 +93,7 @@ function drawBackground(ctx, background, w, h) {
   }
 }
 
-export function createCompositor(canvas, width = 1280, height = 720) {
+export function createCompositor(canvas, width = 1280, height = 720, fastMode = false) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
@@ -105,7 +110,8 @@ export function createCompositor(canvas, width = 1280, height = 720) {
   // onto the person's silhouette edge, mimicking real light spill and
   // hiding any residual cutout hardness. Built once per mask/background
   // change, not per frame.
-  const LIGHT_WRAP_ALPHA = 0.35;
+  // Skipped in fastMode for a significant perf boost on low-end devices.
+  const LIGHT_WRAP_ALPHA = fastMode ? 0 : 0.35;
 
   function sizedCanvas(map, key, w, h) {
     let c = map.get(key);
@@ -125,7 +131,9 @@ export function createCompositor(canvas, width = 1280, height = 720) {
         w,
         h
       );
-      cctx.filter = 'blur(14px)';
+      if (!fastMode) {
+        cctx.filter = 'blur(14px)';
+      }
       cctx.drawImage(background.img, r.x, r.y, r.w, r.h);
       cctx.filter = 'none';
     } else {
@@ -151,9 +159,16 @@ export function createCompositor(canvas, width = 1280, height = 720) {
     const rc = ring.getContext('2d');
     rc.globalCompositeOperation = 'source-over';
     rc.clearRect(0, 0, w, h);
-    rc.filter = 'blur(10px)';
+    // Skip expensive blur passes in fastMode
+    if (!fastMode) {
+      rc.filter = 'blur(10px)';
+    }
     rc.drawImage(scratch, 0, 0, w, h);
-    rc.filter = 'blur(1px)';
+    if (!fastMode) {
+      rc.filter = 'blur(1px)';
+    } else {
+      rc.filter = 'none';
+    }
     rc.globalCompositeOperation = 'destination-out';
     rc.drawImage(scratch, 0, 0, w, h);
     rc.filter = 'none';
@@ -219,7 +234,9 @@ export function createCompositor(canvas, width = 1280, height = 720) {
       sctx.globalCompositeOperation = 'source-over';
       sctx.clearRect(0, 0, sc.width, sc.height);
       const cover = fitCover(entry.sourceW, entry.sourceH, sc.width, sc.height);
-      sctx.filter = 'brightness(1.10) contrast(1.04) saturate(1.06)';
+      if (!fastMode) {
+        sctx.filter = 'brightness(1.10) contrast(1.04) saturate(1.06)';
+      }
       sctx.drawImage(entry.source, cover.x, cover.y, cover.w, cover.h);
       sctx.filter = 'none';
 
@@ -241,7 +258,7 @@ export function createCompositor(canvas, width = 1280, height = 720) {
         sctx.drawImage(scratch, 0, 0, sc.width, sc.height);
         sctx.globalCompositeOperation = 'source-over';
 
-        if (mask.pixels) {
+        if (mask.pixels && LIGHT_WRAP_ALPHA > 0) {
           const ring = lightWrapRing(entry.key, mask, sc.width, sc.height);
           if (ring) {
             sctx.save();
