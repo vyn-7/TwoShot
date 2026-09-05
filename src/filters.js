@@ -146,17 +146,18 @@ const CROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="9
   </g>
 </svg>`;
 
-const BEARHOOD_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="160" viewBox="0 0 220 160">
-  <g>
-    <ellipse cx="40" cy="35" rx="28" ry="28" fill="#8B6914"/>
-    <ellipse cx="40" cy="35" rx="18" ry="18" fill="#C49A2A"/>
-    <ellipse cx="180" cy="35" rx="28" ry="28" fill="#8B6914"/>
-    <ellipse cx="180" cy="35" rx="18" ry="18" fill="#C49A2A"/>
-    <path d="M15 70 Q15 5 110 5 Q205 5 205 70 Q205 140 110 155 Q15 140 15 70Z" fill="#A67C1A"/>
-    <path d="M30 75 Q30 20 110 20 Q190 20 190 75 Q190 125 110 138 Q30 125 30 75Z" fill="#C49A2A"/>
-    <ellipse cx="80" cy="115" rx="12" ry="10" fill="#8B6914"/>
-    <ellipse cx="140" cy="115" rx="12" ry="10" fill="#8B6914"/>
-    <ellipse cx="110" cy="100" rx="16" ry="12" fill="#6B4E0A"/>
+// A hood that frames the head: round bear ears on top, one continuous
+// hood band arching over the skull, open at the chin. No face covering.
+const BEARHOOD_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="175" viewBox="0 0 220 175">
+  <g stroke-linejoin="round">
+    <circle cx="52" cy="32" r="27" fill="#7a5c12" stroke="#5d460c" stroke-width="3"/>
+    <circle cx="52" cy="32" r="13" fill="#d9b36a"/>
+    <circle cx="168" cy="32" r="27" fill="#7a5c12" stroke="#5d460c" stroke-width="3"/>
+    <circle cx="168" cy="32" r="13" fill="#d9b36a"/>
+    <path d="M22 172 C22 62 58 28 110 28 C162 28 198 62 198 172 L166 172 C166 84 148 58 110 58 C72 58 54 84 54 172 Z"
+      fill="#a67c1a" stroke="#7a5c12" stroke-width="3"/>
+    <path d="M54 172 C54 84 72 58 110 58 C148 58 166 84 166 172"
+      fill="none" stroke="#c49a2a" stroke-width="4" opacity="0.7"/>
   </g>
 </svg>`;
 
@@ -183,12 +184,13 @@ const HALO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40
   <ellipse cx="80" cy="22" rx="65" ry="14" fill="none" stroke="#fff9c4" stroke-width="2" opacity="0.6"/>
 </svg>`;
 
-const CATEARS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
-  <g>
-    <polygon points="30,95 55,8 85,80" fill="#555" stroke="#444" stroke-width="2"/>
-    <polygon points="40,85 55,22 75,75" fill="#f48fb1"/>
-    <polygon points="170,95 145,8 115,80" fill="#555" stroke="#444" stroke-width="2"/>
-    <polygon points="160,85 145,22 125,75" fill="#f48fb1"/>
+// Wide-based triangles with rounded joins and a visible pink inner ear.
+const CATEARS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="110" viewBox="0 0 200 110">
+  <g stroke-linejoin="round">
+    <path d="M26 106 L46 14 L94 80 Z" fill="#3f3a35" stroke="#241f1b" stroke-width="3"/>
+    <path d="M42 88 L50 33 L78 71 Z" fill="#f48fb1"/>
+    <path d="M174 106 L154 14 L106 80 Z" fill="#3f3a35" stroke="#241f1b" stroke-width="3"/>
+    <path d="M158 88 L150 33 L122 71 Z" fill="#f48fb1"/>
   </g>
 </svg>`;
 
@@ -239,7 +241,9 @@ export function drawFilter(ctx, landmarks, filterId, canvasW, canvasH, cover, sl
     const bridge = lm[NOSE_BRIDGE];
 
     const eyeWidth = dist(leftEye, rightEye) * Math.max(c.w, c.h);
-    const imgW = eyeWidth * 2.2;
+    // The artwork spans well past the lenses (arms included), so a modest
+    // multiple of the outer-eye distance already covers the eyes.
+    const imgW = eyeWidth * 1.6;
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
     const ang = angle(leftEye, rightEye);
@@ -294,7 +298,8 @@ export function drawFilter(ctx, landmarks, filterId, canvasW, canvasH, cover, sl
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
     const cx = c.x + forehead.x * c.w;
-    const cy = c.y + forehead.y * c.h - imgH * 0.7;
+    // A halo floats clearly above the head, not grazing the forehead.
+    const cy = c.y + forehead.y * c.h - imgH * 1.15;
 
     ctx.translate(cx, cy);
     ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);

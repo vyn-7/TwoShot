@@ -1,25 +1,25 @@
 import './style.css';
 
-const messageEl = document.getElementById('message');
-
-// Segmented Create / Join tabs (progressive enhancement — forms work without JS tabs)
-const tabCreate = document.getElementById('tab-create');
-const tabJoin = document.getElementById('tab-join');
-const paneCreate = document.getElementById('pane-create');
-const paneJoin = document.getElementById('pane-join');
-
-function selectTab(which) {
-  const showCreate = which !== 'join';
-  tabCreate?.classList.toggle('tab-active', showCreate);
-  tabJoin?.classList.toggle('tab-active', !showCreate);
-  tabCreate?.setAttribute('aria-selected', String(showCreate));
-  tabJoin?.setAttribute('aria-selected', String(!showCreate));
-  if (paneCreate) paneCreate.hidden = !showCreate;
-  if (paneJoin) paneJoin.hidden = showCreate;
+// Theme toggle (mirrors room.js; the inline head script applies the stored
+// theme before first paint, this only handles the button).
+const themeToggle = document.getElementById('theme-toggle');
+function renderThemeToggle() {
+  if (!themeToggle) return;
+  themeToggle.textContent = document.documentElement.dataset.theme === 'light' ? 'Dark' : 'Light';
 }
+themeToggle?.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  if (next === 'light') {
+    document.documentElement.dataset.theme = 'light';
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try { localStorage.setItem('photobooth:theme', next); } catch { /* private mode */ }
+  renderThemeToggle();
+});
+renderThemeToggle();
 
-tabCreate?.addEventListener('click', () => selectTab('create'));
-tabJoin?.addEventListener('click', () => selectTab('join'));
+const messageEl = document.getElementById('message');
 
 // Keep room codes uppercase + URL-safe as the user types
 document.getElementById('join-room-id')?.addEventListener('input', (e) => {
@@ -58,8 +58,12 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
   setLoading(btn, true);
   showMessage('Creating room…');
   try {
-    const { roomId } = await postJson('/api/room/create', { passcode });
+    const { roomId, hostToken } = await postJson('/api/room/create', { passcode });
     sessionStorage.setItem('photobooth:passcode', passcode);
+    // Proof of hosthood for /api/room/start-capture. Session-scoped by
+    // design: a new tab means a new session, and the token never appears
+    // in the URL.
+    if (hostToken) sessionStorage.setItem('photobooth:hostToken', hostToken);
     window.location.href = `/room.html?room=${encodeURIComponent(roomId)}&role=host`;
   } catch (err) {
     showMessage(err.message, true);
@@ -75,8 +79,9 @@ document.getElementById('join-form').addEventListener('submit', async (e) => {
   setLoading(btn, true);
   showMessage('Joining room…');
   try {
-    await postJson('/api/room/join', { roomId, passcode });
+    const { guestToken } = await postJson('/api/room/join', { roomId, passcode });
     sessionStorage.setItem('photobooth:passcode', passcode);
+    if (guestToken) sessionStorage.setItem('photobooth:guestToken', guestToken);
     window.location.href = `/room.html?room=${encodeURIComponent(roomId)}&role=guest`;
   } catch (err) {
     showMessage(err.message, true);

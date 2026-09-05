@@ -3,157 +3,118 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Online Photobooth — two people, one frame. Private, free, nothing stored server-side." />
-  <title>Online Photobooth — Two people. One frame.</title>
+  <meta name="description" content="Online Photobooth — a shared photobooth for two people. Private, free, nothing stored." />
+  <title>Online Photobooth — Two people, one photograph</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23d99a2b'/%3E%3Ccircle cx='8' cy='8' r='3.2' fill='%230e0d0b'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/src/style.css" />
+  <script>
+    try { if (localStorage.getItem('photobooth:theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+  </script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <a class="brand" href="/" aria-label="Online Photobooth home">
-        <span class="brand-mark" aria-hidden="true">&#128247;</span>
-        <span class="brand-word">Online&nbsp;Photobooth</span>
-      </a>
-      <nav class="site-nav" aria-label="Primary">
-        <a href="#how">How it works</a>
-        <a href="#features">Features</a>
-        <a href="#privacy">Privacy</a>
-      </nav>
-    </div>
+  <header class="topbar">
+    <a class="wordmark" href="/">Photobooth</a>
+    <nav class="topnav" aria-label="Primary">
+      <a href="#how">How it works</a>
+      <a href="#details">Details</a>
+      <a href="#privacy">Privacy</a>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light and dark theme">Light</button>
+    </nav>
   </header>
 
   <main class="page">
-    <!-- Hero: carries the whole pitch (who / who-for / why) -->
-    <section class="hero-block">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Free &middot; 2-person rooms &middot; Nothing stored</p>
-      <h1 class="hero-title">Two people. <em>One frame.</em></h1>
-      <p class="hero-sub">
-        A private virtual photobooth for a host + guest. Share one background,
-        strike a pose through a synchronized countdown, and download your strip —
-        right in the browser.
+    <section class="hero">
+      <p class="kicker">A shared photobooth for two</p>
+      <h1>Two people,<br />one photograph.</h1>
+      <p class="lede">
+        One of you hosts, one joins. You share a background, pose through a
+        synchronized countdown, and each keep the strip. No accounts, nothing
+        stored, free.
       </p>
-      <dl class="hero-stats" aria-label="At a glance">
-        <div><dt>2</dt><dd>people per room</dd></div>
-        <div><dt>0</dt><dd>bytes stored server-side</dd></div>
-        <div><dt>~60s</dt><dd>to your first strip</dd></div>
-      </dl>
     </section>
 
-    <!-- Product + auth above the fold -->
-    <section class="hero-grid" aria-label="Get started">
-      <!-- Live-product preview: CSS mock of the together-mode stage -->
-      <div class="booth-mock" aria-hidden="true">
-        <div class="booth-mock-top">
-          <span class="mock-chip mock-chip-live"><span class="dot"></span>LIVE PREVIEW</span>
-          <span class="mock-chip">together mode</span>
-          <span class="mock-chip mock-chip-mono">ROOM K7M2XQ</span>
-        </div>
-        <div class="mock-stage">
-          <div class="mock-bg"></div>
-          <div class="mock-person mock-host"><span>HOST</span></div>
-          <div class="mock-person mock-guest"><span>GUEST</span></div>
-          <div class="mock-count">3</div>
-          <div class="mock-flash"></div>
-        </div>
-        <div class="mock-strip">
-          <span></span><span></span><span></span><span class="active"></span>
-        </div>
-        <p class="mock-caption">What you see is what captures — no uploads, no surprises.</p>
+    <section class="entry" aria-label="Start or join a session">
+      <div class="entry-col">
+        <h2>Host <span class="entry-no">01</span></h2>
+        <p>Start a room with a passcode, then send the code to your guest.</p>
+        <form id="create-form">
+          <label for="create-passcode">Passcode</label>
+          <input
+            id="create-passcode"
+            type="password"
+            autocomplete="new-password"
+            minlength="4"
+            maxlength="64"
+            placeholder="e.g. peachy-summer-42"
+            required
+          />
+          <button type="submit" id="create-btn" class="btn btn-primary">Create room</button>
+        </form>
       </div>
-
-      <!-- Auth: tabbed create / join, one hierarchy instead of two equal cards -->
-      <div class="card auth-card">
-        <div class="tabs" role="tablist" aria-label="Create or join a room">
-          <button type="button" id="tab-create" class="tab tab-active" role="tab" aria-selected="true" aria-controls="pane-create">Create a room</button>
-          <button type="button" id="tab-join" class="tab" role="tab" aria-selected="false" aria-controls="pane-join">Join a room</button>
-        </div>
-
-        <div id="pane-create" role="tabpanel" aria-labelledby="tab-create">
-          <p class="pane-hint">Pick a passcode, share it with your guest.</p>
-          <form id="create-form">
-            <label for="create-passcode">Room passcode</label>
-            <input
-              id="create-passcode"
-              type="password"
-              autocomplete="new-password"
-              minlength="4"
-              maxlength="64"
-              placeholder="e.g. peachy-summer-42"
-              required
-            />
-            <button type="submit" id="create-btn" class="btn-primary">Create room &rarr;</button>
-          </form>
-        </div>
-
-        <div id="pane-join" role="tabpanel" aria-labelledby="tab-join" hidden>
-          <p class="pane-hint">Enter the room code + passcode your host shared.</p>
-          <form id="join-form">
-            <label for="join-room-id">Room code</label>
-            <input
-              id="join-room-id"
-              class="mono"
-              type="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              placeholder="e.g. K7M2XQ"
-              required
-            />
-            <label for="join-passcode">Passcode</label>
-            <input
-              id="join-passcode"
-              type="password"
-              autocomplete="current-password"
-              placeholder="Enter passcode"
-              required
-            />
-            <button type="submit" id="join-btn" class="btn-primary">Join room &rarr;</button>
-          </form>
-        </div>
-
-        <p id="message" class="message" role="status" aria-live="polite"></p>
+      <div class="entry-col">
+        <h2>Guest <span class="entry-no">02</span></h2>
+        <p>Enter the room code and passcode your host sent you.</p>
+        <form id="join-form">
+          <label for="join-room-id">Room code</label>
+          <input
+            id="join-room-id"
+            class="mono"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="e.g. K7M2XQ"
+            required
+          />
+          <label for="join-passcode">Passcode</label>
+          <input
+            id="join-passcode"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Enter passcode"
+            required
+          />
+          <button type="submit" id="join-btn" class="btn btn-primary">Join room</button>
+        </form>
       </div>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
     </section>
 
-    <!-- Steps: numbered, scannable -->
-    <section id="how" class="section">
-      <h2 class="section-title">From lobby to keepsake in four steps</h2>
-      <ol class="steps">
-        <li><span class="step-n">1</span><div><strong>Create a room</strong><p>Host picks a passcode. No account, no install.</p></div></li>
-        <li><span class="step-n">2</span><div><strong>Invite your guest</strong><p>Share the room code + passcode. Join from any modern browser.</p></div></li>
-        <li><span class="step-n">3</span><div><strong>Pose together</strong><p>One shared background, synced 5s countdown, AR filters if you like.</p></div></li>
-        <li><span class="step-n">4</span><div><strong>Download</strong><p>Pick favorites, theme your strip, export PNG + recap video.</p></div></li>
+    <section id="how" class="how">
+      <h2>How it works</h2>
+      <ol>
+        <li><span>01</span><div><strong>Create</strong><p>Host picks a passcode. No account, nothing to install.</p></div></li>
+        <li><span>02</span><div><strong>Join</strong><p>Guest opens the room code with the passcode, on any device.</p></div></li>
+        <li><span>03</span><div><strong>Pose</strong><p>One shared background, one synchronized countdown, both cameras live.</p></div></li>
+        <li><span>04</span><div><strong>Keep</strong><p>Pick favorites, download the strip and a living recap. Done.</p></div></li>
       </ol>
     </section>
 
-    <!-- Feature grid: specificity over decoration -->
-    <section id="features" class="section">
-      <h2 class="section-title">Everything a booth does, in the browser</h2>
-      <div class="feature-grid">
-        <article class="card feature"><h3>Together mode</h3><p>Both cutouts share one full-bleed background — host left of guest — like a single green-screen scene.</p></article>
-        <article class="card feature"><h3>Synced countdown</h3><p>Server-timestamp arbitration, not local clocks. Both cameras fire on the same frame.</p></article>
-        <article class="card feature"><h3>AR filters</h3><p>Glasses, crowns, halos and more, tracked per person. Purely optional, never blocking.</p></article>
-        <article class="card feature"><h3>Strips + recap</h3><p>Classic vertical strips or 2&times;2 grids, 5 themes, plus a crossfade recap video. All rendered locally.</p></article>
-        <article class="card feature"><h3>Private by design</h3><p>Camera stays in the browser. Final photos are downloaded, never uploaded.</p></article>
-        <article class="card feature"><h3>Free forever</h3><p>No billing-backed services. If a step needs something paid, it degrades gracefully instead.</p></article>
-      </div>
+    <section id="details" class="details">
+      <h2>Details</h2>
+      <dl>
+        <div><dt>Together</dt><dd>Both of you share one background, side by side, like a single studio shot.</dd></div>
+        <div><dt>Countdown</dt><dd>Timed by the server clock, not your devices, so both shutters fire together.</dd></div>
+        <div><dt>Sound</dt><dd>You can hear each other while you pose. Mute any time.</dd></div>
+        <div><dt>Strip &amp; recap</dt><dd>A classic strip to download, plus a version where each frame plays its own countdown.</dd></div>
+      </dl>
     </section>
 
-    <section id="privacy" class="card privacy-note">
-      <h2>Privacy, plainly</h2>
-      <p>Your camera feed and photos never leave your devices except for the live
-      peer-to-peer video between host and guest. Expired rooms are rejected at
-      join time and swept hourly. Passcodes are checked server-side only.</p>
+    <section id="privacy" class="privacy">
+      <h2>Privacy</h2>
+      <p>Your camera and photos stay on your devices, apart from the live call
+      between the two of you. Rooms expire automatically. Passcodes are checked
+      on the server, never in the page.</p>
     </section>
 
-    <footer class="site-footer">
-      <p>Online Photobooth &middot; static frontend + serverless functions &middot; deployable on Vercel as-is.</p>
+    <footer class="footer">
+      <p>Online Photobooth — a small static site with serverless helpers.</p>
     </footer>
   </main>
 

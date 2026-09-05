@@ -1,6 +1,6 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { isExpired, verifyPasscode } from '../_lib/util.js';
+import { isExpired, verifyPasscode, verifyToken } from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     return res.status(limit.status).json({ error: limit.error });
   }
 
-  const { roomId, passcode } = req.body ?? {};
+  const { roomId, passcode, hostToken } = req.body ?? {};
   if (typeof roomId !== 'string' || !/^[A-Z2-9]{4,12}$/.test(roomId)) {
     return res.status(400).json({ error: 'Invalid room code.' });
   }
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   try {
     const { data: room, error: fetchError } = await db
       .from('rooms')
-      .select('passcode_hash, expires_at, host_joined, guest_joined, capture_starts_at')
+      .select('passcode_hash, expires_at, host_joined, guest_joined, capture_starts_at, host_token')
       .eq('id', roomId)
       .maybeSingle();
 
@@ -39,7 +39,16 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Room not found or expired.' });
     }
 
-    if (!verifyPasscode(String(passcode ?? ''), room.passcode_hash)) {
+    if (room.host_token) {
+      // Token-issued rooms: only the creator's browser holds this value,
+      // so a guest with the shared passcode and a forged ?role=host URL
+      // still can't start the countdown.
+      if (!verifyToken(hostToken, room.host_token)) {
+        return res.status(403).json({ error: 'Only the host can start the countdown.' });
+      }
+    } else if (!verifyPasscode(String(passcode ?? ''), room.passcode_hash)) {
+      // Legacy rooms created before tokens existed fall back to the
+      // passcode check.
       return res.status(403).json({ error: 'Incorrect passcode.' });
     }
 
@@ -54,7 +63,12 @@ export default async function handler(req, res) {
       }
     }
 
-    const startAt = Date.now() + 5000;
+    // Sync lead so the Realtime propagation reaches the guest before the
+    // first countdown ends. 3s is ample (propagation is typically well
+    // under a second); the client holds the "Get ready" title with no
+    // number during the lead, so every shot's numbered run stays an even
+    // 10..1 regardless of this buffer.
+    const startAt = Date.now() + 3000;
     const { error: updateError } = await db
       .from('rooms')
       .update({ capture_starts_at: new Date(startAt).toISOString() })

@@ -1,6 +1,6 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { isExpired, verifyPasscode } from '../_lib/util.js';
+import { generateToken, isExpired, verifyPasscode } from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -45,9 +45,12 @@ export default async function handler(req, res) {
     }
 
     // Atomic claim: the update only lands while the slot is still free.
+    // The guest token is minted in the same write, so exactly one joiner
+    // ever holds it.
+    const guestToken = generateToken();
     const { data: claimed, error: claimError } = await db
       .from('rooms')
-      .update({ guest_joined: true })
+      .update({ guest_joined: true, guest_token: guestToken })
       .eq('id', roomId)
       .is('guest_joined', false)
       .select('id');
@@ -58,7 +61,7 @@ export default async function handler(req, res) {
       return res.status(409).json({ error: 'Room is already full.' });
     }
 
-    return res.status(200).json({ ok: true, role: 'guest', roomId });
+    return res.status(200).json({ ok: true, role: 'guest', roomId, guestToken });
   } catch (err) {
     console.error('[join] failed:', err.message);
     return res.status(503).json({ error: 'Could not join room. Try again later.' });

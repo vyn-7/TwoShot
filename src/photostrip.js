@@ -39,6 +39,71 @@ export async function resolveDrawable(item) {
   });
 }
 
+// Cell geometry shared by the still strip and the living-strip recap so
+// both render the exact same composition from the same numbers.
+export function computeStripGeometry(count, layoutType = 'vertical') {
+  if (layoutType === 'grid' && count >= 4) {
+    const cols = 2;
+    const rows = Math.ceil(count / cols);
+    const photoW = 600;
+    const photoH = 360; // 16:9 or 1280:720 ratio
+    const padding = 36;
+    const gap = 24;
+    const footerH = 100;
+    const canvasW = padding * 2 + cols * photoW + (cols - 1) * gap;
+    const canvasH = padding * 2 + rows * photoH + (rows - 1) * gap + footerH;
+    const cells = [];
+    for (let i = 0; i < count; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      cells.push({
+        x: padding + col * (photoW + gap),
+        y: padding + row * (photoH + gap),
+        w: photoW,
+        h: photoH
+      });
+    }
+    return {
+      canvasW,
+      canvasH,
+      cells,
+      padding,
+      footerH,
+      footerFont: 'bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    };
+  }
+
+  // Default: vertical photo strip (single column)
+  const photoW = 800;
+  const photoH = 450; // 16:9 ratio matching 1280x720 stage
+  const padding = 40;
+  const gap = 30;
+  const footerH = 120;
+  const canvasW = padding * 2 + photoW;
+  const canvasH = padding * 2 + count * photoH + (count - 1) * gap + footerH;
+  const cells = [];
+  for (let i = 0; i < count; i++) {
+    cells.push({ x: padding, y: padding + i * (photoH + gap), w: photoW, h: photoH });
+  }
+  return {
+    canvasW,
+    canvasH,
+    cells,
+    padding,
+    footerH,
+    footerFont: 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+  };
+}
+
+export function stripFooterText(caption = '') {
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  });
+  return caption.trim() || `ONLINE PHOTOBOOTH • ${dateStr}`;
+}
+
 /**
  * Composites an array of image items into a high-res photo strip.
  * @param {Object} options
@@ -60,63 +125,13 @@ export async function renderPhotoStrip({
   const count = validImages.length;
   if (count === 0) throw new Error('No photos to render');
 
+  const geometry = computeStripGeometry(count, layoutType);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
+  canvas.width = geometry.canvasW;
+  canvas.height = geometry.canvasH;
 
-  const dateStr = new Date().toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  });
-  const footerText = caption.trim() || `ONLINE PHOTOBOOTH • ${dateStr}`;
-
-  if (layoutType === 'grid' && count >= 4) {
-    const cols = 2;
-    const rows = Math.ceil(count / cols);
-    const photoW = 600;
-    const photoH = 360; // 16:9 or 1280:720 ratio
-    const padding = 36;
-    const gap = 24;
-    const footerH = 100;
-
-    canvas.width = padding * 2 + cols * photoW + (cols - 1) * gap;
-    canvas.height = padding * 2 + rows * photoH + (rows - 1) * gap + footerH;
-
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    for (let i = 0; i < count; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = padding + col * (photoW + gap);
-      const y = padding + row * (photoH + gap);
-
-      // Photo background / border
-      ctx.fillStyle = theme.border;
-      ctx.fillRect(x - 2, y - 2, photoW + 4, photoH + 4);
-
-      ctx.drawImage(validImages[i], x, y, photoW, photoH);
-    }
-
-    // Footer branding
-    ctx.fillStyle = theme.text;
-    ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(footerText, canvas.width / 2, canvas.height - footerH / 2);
-
-    return canvas;
-  }
-
-  // Default: Vertical Photo Strip (Single column)
-  const photoW = 800;
-  const photoH = 450; // 16:9 ratio matching 1280x720 stage
-  const padding = 40;
-  const gap = 30;
-  const footerH = 120;
-
-  canvas.width = padding * 2 + photoW;
-  canvas.height = padding * 2 + count * photoH + (count - 1) * gap + footerH;
+  const footerText = stripFooterText(caption);
 
   // Background
   ctx.fillStyle = theme.bg;
@@ -124,22 +139,21 @@ export async function renderPhotoStrip({
 
   // Photos
   for (let i = 0; i < count; i++) {
-    const x = padding;
-    const y = padding + i * (photoH + gap);
+    const cell = geometry.cells[i];
 
     // Outline / shadow
     ctx.fillStyle = theme.border;
-    ctx.fillRect(x - 2, y - 2, photoW + 4, photoH + 4);
+    ctx.fillRect(cell.x - 2, cell.y - 2, cell.w + 4, cell.h + 4);
 
-    ctx.drawImage(validImages[i], x, y, photoW, photoH);
+    ctx.drawImage(validImages[i], cell.x, cell.y, cell.w, cell.h);
   }
 
   // Footer branding
   ctx.fillStyle = theme.text;
-  ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = geometry.footerFont;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(footerText, canvas.width / 2, canvas.height - footerH / 2);
+  ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2);
 
   return canvas;
 }

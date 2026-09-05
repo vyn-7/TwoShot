@@ -1,10 +1,15 @@
 import { supabase, isSupabaseConfigured } from './supabase.js';
 import {
   getLocalStream,
+  hasLiveMic,
   hostConnect,
   guestConnect
 } from './webrtc.js';
-import { createSegmenter, extractPersonMask } from './segmentation.js';
+import {
+  computeBlendAlpha,
+  createSegmenter,
+  extractPersonMask
+} from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
 import { computeProximity } from './proximity.js';
 import {
@@ -20,6 +25,7 @@ import {
   downloadBlob
 } from './photostrip.js';
 import { generateRecapVideo, isRecapSupported } from './recap.js';
+import { startSlotRecorder } from './slotrecorder.js';
 import { createFaceLandmarker, detectFace, drawFilter, FILTERS } from './filters.js';
 import './style.css';
 
@@ -30,6 +36,26 @@ const role = params.get('role') === 'guest' ? 'guest' : 'host';
 document.getElementById('room-id').textContent = roomId;
 document.getElementById('role-label').textContent =
   role === 'host' ? 'You are the host — share the code above with your guest.' : 'You are the guest — get comfortable, the host starts the countdown.';
+
+// Theme toggle: persisted, instant, no flash (an inline head script applies
+// the stored theme before first paint; this only handles the button).
+const themeToggle = document.getElementById('theme-toggle');
+function renderThemeToggle() {
+  if (!themeToggle) return;
+  const light = document.documentElement.dataset.theme === 'light';
+  themeToggle.textContent = light ? 'Dark' : 'Light';
+}
+themeToggle?.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  if (next === 'light') {
+    document.documentElement.dataset.theme = 'light';
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try { localStorage.setItem('photobooth:theme', next); } catch { /* private mode */ }
+  renderThemeToggle();
+});
+renderThemeToggle();
 
 // Role badge + click-to-copy room chip (progressive enhancement)
 const roleBadge = document.getElementById('role-badge');
@@ -42,7 +68,7 @@ document.getElementById('room-chip')?.addEventListener('click', async () => {
     await navigator.clipboard.writeText(roomId);
     const chip = document.getElementById('room-chip');
     const original = chip.innerHTML;
-    chip.innerHTML = 'COPIED ✓';
+    chip.innerHTML = 'Copied';
     setTimeout(() => { chip.innerHTML = original; }, 1200);
   } catch {
     // Clipboard unavailable — code stays visible for manual copy
@@ -64,6 +90,7 @@ const controlsEl = document.getElementById('controls');
 const readyStatusEl = document.getElementById('ready-status');
 const readyBtn = document.getElementById('ready-btn');
 const startBtn = document.getElementById('start-btn');
+const micBtn = document.getElementById('mic-btn');
 const countdownOverlay = document.getElementById('countdown-overlay');
 const countdownTitle = document.getElementById('countdown-title');
 const countdownNumber = document.getElementById('countdown-number');
@@ -85,6 +112,7 @@ const retakeBtn = document.getElementById('retake-btn');
 const recapProgressContainer = document.getElementById('recap-progress-container');
 const recapBar = document.getElementById('recap-bar');
 const recapLabel = document.getElementById('recap-label');
+const recapNoteEl = document.getElementById('recap-note');
 
 function showError(message) {
   errorBox.classList.remove('hidden');
@@ -161,15 +189,46 @@ function watchRoomRow() {
   };
 }
 
+// Hidden analysis videos stay in the render tree (offscreen, not
+// display:none) so mobile browsers keep decoding frames, and playback is
+// started explicitly — the autoplay attribute alone is not reliable.
 function makeVideoElement(stream) {
   const video = document.createElement('video');
   video.autoplay = true;
   video.playsInline = true;
   video.muted = true;
-  video.style.display = 'none';
+  video.disablePictureInPicture = true;
+  video.classList.add('analysis-video');
   video.srcObject = stream;
   document.body.appendChild(video);
+  video.play().catch((err) => {
+    console.warn('Analysis video playback blocked:', err?.message);
+  });
   return video;
+}
+
+// Remote audio plays through a dedicated audible element. Analysis videos
+// stay muted, so you never hear yourself back.
+let remoteAudioEl = null;
+
+function ensureRemoteAudio(stream) {
+  if (!remoteAudioEl) {
+    remoteAudioEl = new Audio();
+    remoteAudioEl.autoplay = true;
+    document.body.appendChild(remoteAudioEl);
+  }
+  if (remoteAudioEl.srcObject !== stream) remoteAudioEl.srcObject = stream;
+  remoteAudioEl.play().catch(() => {
+    // Mobile browsers block audio before the first user gesture — retry on
+    // the next interaction instead of failing silently.
+    const resume = () => {
+      remoteAudioEl?.play().catch(() => {});
+      window.removeEventListener('pointerdown', resume);
+      window.removeEventListener('keydown', resume);
+    };
+    window.addEventListener('pointerdown', resume);
+    window.addEventListener('keydown', resume);
+  });
 }
 
 const LAYOUTS = [
@@ -258,12 +317,44 @@ async function startSession(roomWatcher) {
   };
 
   // Slot assignment is by role, not viewer, so both clients composite the
-  // same layout (Approach A consistency).
+  // same layout (Approach A consistency). The shared canvas is the only
+  // preview — your own cutout is already in it, background removed.
   slots[role].video = makeVideoElement(localStream);
+
+  // ---- Microphone ---------------------------------------------------------
+  // The peer connection already carries your audio track; this button only
+  // toggles whether the microphone captures. No separate audio system.
+  let micEnabled = hasLiveMic(localStream);
+
+  function renderMicButton() {
+    if (!hasLiveMic(localStream)) {
+      micBtn.disabled = true;
+      micBtn.textContent = 'Microphone unavailable';
+      micBtn.title = 'No microphone was found or access was denied. Your camera still works.';
+      micBtn.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    micBtn.disabled = false;
+    micBtn.textContent = micEnabled ? 'Microphone on' : 'Microphone off';
+    micBtn.title = micEnabled ? 'Turn your microphone off' : 'Turn your microphone on';
+    micBtn.setAttribute('aria-pressed', String(micEnabled));
+    micBtn.classList.toggle('muted', !micEnabled);
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (!hasLiveMic(localStream)) return;
+    micEnabled = !micEnabled;
+    for (const track of localStream.getAudioTracks()) track.enabled = micEnabled;
+    renderMicButton();
+  });
+  renderMicButton();
 
   // WebRTC Data Channel manager
   let dataChannelManager = null;
   let capturedFrames = [];
+  // Countdown clip per captured frame index — parallel to capturedFrames,
+  // recorded locally from each side's own canvas, never uploaded or sent.
+  let countdownClips = [];
   let totalShots = 4;
 
   const remoteCallbacks = {
@@ -271,7 +362,10 @@ async function startSession(roomWatcher) {
       if (!slots[role === 'host' ? 'guest' : 'host'].video) {
         slots[role === 'host' ? 'guest' : 'host'].video = makeVideoElement(stream);
       }
-      statusEl.textContent = 'Connected.';
+      ensureRemoteAudio(stream);
+      // A remote track existing is not a live connection yet — ICE may
+      // still be checking. The 'connected' state reports the real thing.
+      statusEl.textContent = 'Linking live preview…';
     },
     onDataChannel(dcm) {
       dataChannelManager = dcm;
@@ -304,6 +398,9 @@ async function startSession(roomWatcher) {
     onDataFrame(blob, index, total) {
       capturedFrames[index] = blob;
       expectedFrameCount = total;
+      // First frame landing dismisses the guest's waiting state.
+      burstWaitingEl?.classList.add('hidden');
+      selectionCounterEl.classList.remove('hidden');
       if (!reviewArea.classList.contains('hidden') && !selectionConfirmed) {
         updateBurstSelection();
       }
@@ -315,7 +412,7 @@ async function startSession(roomWatcher) {
         }
       }
     },
-    onStateChange(state) {
+    onStateChange(state, detail) {
       switch (state) {
         case 'connected':
           statusEl.textContent = 'Connected.';
@@ -324,13 +421,20 @@ async function startSession(roomWatcher) {
           statusEl.textContent = 'Connection lost — trying to recover…';
           break;
         case 'failed':
-          showError('Could not connect to the other person. This can happen on restrictive networks.');
+          // detail.hasRelay comes from getStats() after ICE failure:
+          // false means no TURN relay candidate ever succeeded, so the
+          // relay path is the likely culprit; true/null stay generic.
+          showError(
+            detail?.hasRelay === false
+              ? 'Could not connect — your network may be blocking the relay servers used for the call. Try a different network or disable VPN.'
+              : 'Could not connect to the other person. This can happen on restrictive networks.'
+          );
           break;
       }
     },
     onError(err) {
       console.error('WebRTC error:', err);
-      showError(`Connection failed: ${err.message}`);
+      showError('Connection error — check your network and rejoin the room.');
     }
   };
 
@@ -524,11 +628,12 @@ async function startSession(roomWatcher) {
     if (role !== 'host') return;
     startBtn.disabled = true;
     const passcode = sessionStorage.getItem('photobooth:passcode');
+    const hostToken = sessionStorage.getItem('photobooth:hostToken');
     try {
       const res = await fetch('/api/room/start-capture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId, passcode })
+        body: JSON.stringify({ roomId, passcode, hostToken })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to start capture');
@@ -540,7 +645,12 @@ async function startSession(roomWatcher) {
   });
 
   // ---- Sequential Photobooth Multi-Shot Session -------------------------
-  const COUNTDOWN_PER_SHOT_MS = 5000;
+  // Every shot counts down the same full run (10..1): the server's sync
+  // lead would otherwise make shot 1 display extra seconds on top. While
+  // remaining time exceeds one countdown, only the "Get ready" title
+  // shows; the numbers always run the identical 10..1 for every shot.
+  const COUNTDOWN_PER_SHOT_MS = 10000;
+  const COUNTDOWN_SECONDS = COUNTDOWN_PER_SHOT_MS / 1000;
   const FLASH_HOLD_MS = 1200;
   const SHOT_INTERVAL_MS = COUNTDOWN_PER_SHOT_MS + FLASH_HOLD_MS;
   let sessionActive = false;
@@ -555,6 +665,7 @@ async function startSession(roomWatcher) {
     startBtn.disabled = true;
 
     capturedFrames = [];
+    countdownClips = [];
     totalShots = selectedLayout.shots + 2;
 
     for (let shotIndex = 0; shotIndex < totalShots; shotIndex++) {
@@ -563,24 +674,51 @@ async function startSession(roomWatcher) {
 
       countdownTitle.textContent = `Get ready for Shot ${shotIndex + 1} of ${totalShots}`;
 
+      // Secretly record this slot's countdown. The clip is stored at the
+      // same index as its photo — slot identity, never timing. Recording
+      // starts with the numbered run, NOT the sync lead-in: otherwise
+      // shot 1's clip is seconds longer than the rest and the recap's
+      // slots finish ragged instead of together.
+      let slotRecorder = null;
+      let recorderArmed = false;
+
       // Synchronized countdown for this shot
       await new Promise((resolve) => {
         const handle = startCountdown(
           shotTargetTimeMs,
           (remaining) => {
-            if (remaining > 0) {
-              countdownNumber.textContent = String(remaining);
-              countdownNumber.style.animation = 'none';
-              countdownNumber.offsetHeight; // trigger reflow
-              countdownNumber.style.animation = '';
+            if (remaining > COUNTDOWN_SECONDS) {
+              // Sync lead-in: hold the title with no number so shot 1
+              // doesn't display a longer run than every other shot —
+              // and don't record it, so every clip is the same length.
+              countdownNumber.textContent = '';
             } else {
-              handle.cancel();
-              resolve();
+              if (!recorderArmed) {
+                recorderArmed = true;
+                slotRecorder = startSlotRecorder(canvas);
+              }
+              if (remaining > 0) {
+                countdownNumber.textContent = String(remaining);
+                countdownNumber.style.animation = 'none';
+                countdownNumber.offsetHeight; // trigger reflow
+                countdownNumber.style.animation = '';
+              } else {
+                handle.cancel();
+                resolve();
+              }
             }
           },
           serverOffset
         );
       });
+
+      // Stop this slot's countdown recording the moment the countdown
+      // ends. The JPEG encode is kicked off first so it runs in parallel
+      // with the recorder shutdown instead of serially after it, and the
+      // vision loops stand aside (shutterBusy) rather than contend for
+      // the main thread mid-shutter — that contention is what used to
+      // freeze filter tracking around each capture.
+      const clipPromise = slotRecorder ? slotRecorder.stop() : Promise.resolve(null);
 
       // Flash & Snapshot
       flashOverlay.classList.remove('hidden');
@@ -589,8 +727,18 @@ async function startSession(roomWatcher) {
       countdownTitle.textContent = `Shot ${shotIndex + 1} Captured!`;
 
       // Capture frame
-      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
+      shutterBusy = true;
+      let blob = null;
+      let clip = null;
+      try {
+        const blobPromise = new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
+        clip = await clipPromise;
+        blob = await blobPromise;
+      } finally {
+        shutterBusy = false;
+      }
       capturedFrames.push(blob);
+      countdownClips.push(clip);
 
       setTimeout(() => {
         flashOverlay.classList.remove('flash-active');
@@ -639,14 +787,21 @@ async function startSession(roomWatcher) {
     return url;
   }
 
+  const burstWaitingEl = document.getElementById('burst-waiting');
+
   function showReviewScreen() {
     stageArea.classList.add('hidden');
     controlsEl.classList.add('hidden');
     reviewArea.classList.remove('hidden');
 
-    // Phase 1: show burst grid for selection
+    // Phase 1: show burst grid for selection. The guest has no frames yet
+    // at this point — they arrive over the data channel — so say so
+    // instead of showing an empty grid.
     stripCustomizationEl.classList.add('hidden');
     confirmSelectionBtn.classList.remove('hidden');
+    const waiting = capturedFrames.filter(Boolean).length === 0;
+    burstWaitingEl?.classList.toggle('hidden', !waiting);
+    selectionCounterEl.classList.toggle('hidden', waiting);
     buildBurstGrid();
   }
 
@@ -822,10 +977,10 @@ async function startSession(roomWatcher) {
     recapProgressContainer.classList.remove('hidden');
 
     try {
-      const videoBlob = await generateRecapVideo({
+      const { blob: videoBlob, staticSlots } = await generateRecapVideo({
         frames: capturedFrames,
+        clips: countdownClips,
         selectedIndices,
-        totalShots,
         themeId: currentThemeId,
         caption: currentCaption,
         layoutType: selectedLayout.id === '2x2' ? 'grid' : 'vertical'
@@ -834,6 +989,16 @@ async function startSession(roomWatcher) {
         recapLabel.textContent = `Generating video… ${pct}%`;
       });
       downloadBlob(videoBlob, `photobooth-recap-${roomId}-${Date.now()}.webm`);
+      if (staticSlots.length > 0) {
+        recapNoteEl.textContent =
+          staticSlots.length === selectedIndices.length
+            ? 'No countdown recordings were captured — this recap uses your still photos.'
+            : `Slot${staticSlots.length > 1 ? 's' : ''} ${staticSlots
+                .map((s) => s + 1)
+                .join(', ')} had no recording, so still photos were used there.`;
+      } else {
+        recapNoteEl.textContent = '';
+      }
     } catch (err) {
       console.error('Recap video generation failed:', err);
       alert('Could not generate recap video.');
@@ -846,6 +1011,7 @@ async function startSession(roomWatcher) {
   function returnToStage() {
     selectionConfirmed = false;
     selectedIndices = [];
+    countdownClips = [];
     reviewArea.classList.add('hidden');
     stageArea.classList.remove('hidden');
     controlsEl.classList.remove('hidden');
@@ -894,13 +1060,19 @@ async function startSession(roomWatcher) {
   const SEG_INTERVAL = isLowEnd ? 55 : 35;   // ms between segmentation frames
   const FACE_INTERVAL = isLowEnd ? 120 : 70;  // ms between face detection frames
 
+  // While the shutter path (recorder stop + JPEG encode) owns the main
+  // thread, vision work is deferred instead of fighting it — see the
+  // capture loop below. Tracking resumes on the very next frame.
+  let shutterBusy = false;
+
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;
     const cur = extracted.data;
-    if (prev && prev.length === cur.length) {
+    const alpha = computeBlendAlpha(prev, cur);
+    if (alpha < 1) {
       const blended = new Float32Array(cur.length);
       for (let i = 0; i < blended.length; i++) {
-        blended[i] = cur[i] * 0.7 + prev[i] * 0.3;
+        blended[i] = cur[i] * alpha + prev[i] * (1 - alpha);
       }
       extracted.data = blended;
     }
@@ -926,7 +1098,7 @@ async function startSession(roomWatcher) {
   }
 
   function trySegment() {
-    if (segBusy || !segmenter) return;
+    if (segBusy || shutterBusy || !segmenter) return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
       (s) => s.video && s.video.readyState >= 2 && s.video.videoWidth > 0 && (now - s.lastSegAt >= SEG_INTERVAL)
@@ -968,7 +1140,7 @@ async function startSession(roomWatcher) {
   // even if background removal is unavailable. Processes one slot per frame
   // to avoid overwhelming the GPU delegate with two rapid detectForVideo calls.
   function tryDetectFaces() {
-    if (!faceLandmarker) return;
+    if (!faceLandmarker || shutterBusy) return;
     if (currentFilterId === 'none' && remoteFilterId === 'none') return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
@@ -1004,23 +1176,21 @@ async function startSession(roomWatcher) {
     return entries;
   }
 
-  let lastFrameTime = 0;
-  const MIN_FRAME_INTERVAL = isLowEnd ? 33 : 0; // ~30fps cap on low-end
-
+  // The render loop always runs at display rate on every device: drawing
+  // is cheap, and capping it is itself visible choppiness.
   function frame() {
-    const now = performance.now();
-    if (now - lastFrameTime < MIN_FRAME_INTERVAL) {
-      requestAnimationFrame(frame);
-      return;
-    }
-    lastFrameTime = now;
-
     trySegment();
     tryDetectFaces();
-    compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {
-      const filterId = entry.key === role ? currentFilterId : remoteFilterId;
-      drawFilter(sctx, entry.landmarks, filterId, w, h, cover, entry.key);
-    });
+    try {
+      compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {
+        const filterId = entry.key === role ? currentFilterId : remoteFilterId;
+        drawFilter(sctx, entry.landmarks, filterId, w, h, cover, entry.key);
+      });
+    } catch (err) {
+      // One bad frame (e.g. a transient zero-size canvas) must never kill
+      // the loop — the rAF chain below keeps the preview alive.
+      console.warn('Compositor frame failed:', err?.message);
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

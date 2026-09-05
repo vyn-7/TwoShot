@@ -59,13 +59,11 @@ function featherAlpha(rgba, w, h) {
 // Final mask pixel production for the current pipeline. Kept as a named
 // hook so heavier per-frame processing can slot in later without touching
 // the render path.
-// fastMode: skips featherAlpha for a ~3x speedup on low-end devices.
+// NOTE: personMaskToImageData already feathers once. The second pass here
+// only widened the blur while doubling main-thread cost per mask update,
+// so it was removed; fastMode is kept for API compatibility.
 export function buildMaskPixels(confidence, width, height, fastMode = false) {
-  const rgba = personMaskToImageData(confidence, width, height);
-  if (!fastMode) {
-    featherAlpha(rgba, width, height);
-  }
-  return rgba;
+  return personMaskToImageData(confidence, width, height);
 }
 
 function makeCanvas(width, height) {
@@ -99,12 +97,18 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
   const ctx = canvas.getContext('2d');
   let background = { kind: 'color', value: '#12121a' };
   let bgStamp = 0;
-  const scratch = makeCanvas(1, 1); // holds mask data at native size
+  // Mask scratch canvases, one per slot. A single shared scratch with a
+  // per-key "already uploaded" cache is WRONG here: the cache skips the
+  // upload for whichever slot didn't just update, leaving the OTHER slot's
+  // mask in the shared canvas — so each frame one person wears the other
+  // person's silhouette. Per-slot canvases make the cache sound: nobody
+  // else ever overwrites a slot's scratch.
+  const scratchCanvases = new Map(); // key -> canvas holding that key's mask
   const slotCanvases = new Map();
   const wrapCanvases = new Map();
   const ringCanvases = new Map();
   const wrapCache = new Map(); // key -> { maskObj, stamp }
-  const uploaded = new Map(); // key -> mask object already in scratch
+  const uploaded = new Map(); // key -> mask object already in that key's scratch
 
   // Subtle "light wrapping": a soft, blurred copy of the background bleeds
   // onto the person's silhouette edge, mimicking real light spill and
@@ -142,7 +146,7 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
     }
   }
 
-  function lightWrapRing(key, maskObj, w, h) {
+  function lightWrapRing(key, maskObj, scratch, w, h) {
     const cached = wrapCache.get(key);
     if (cached && cached.maskObj === maskObj && cached.stamp === bgStamp) {
       return ringCanvases.get(key);
@@ -242,8 +246,8 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
 
       const mask = entry.mask;
       if (mask && (mask.pixels || mask.data)) {
+        const scratch = sizedCanvas(scratchCanvases, entry.key, mask.width, mask.height);
         if (uploaded.get(entry.key) !== mask) {
-          resizeIfNeeded(scratch, mask.width, mask.height);
           const rgba =
             mask.pixels ?? personMaskToImageData(mask.data, mask.width, mask.height);
           scratch
@@ -259,7 +263,7 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
         sctx.globalCompositeOperation = 'source-over';
 
         if (mask.pixels && LIGHT_WRAP_ALPHA > 0) {
-          const ring = lightWrapRing(entry.key, mask, sc.width, sc.height);
+          const ring = lightWrapRing(entry.key, mask, scratch, sc.width, sc.height);
           if (ring) {
             sctx.save();
             sctx.globalAlpha = LIGHT_WRAP_ALPHA;

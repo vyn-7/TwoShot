@@ -2,6 +2,7 @@ import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
 import {
   generateRoomId,
+  generateToken,
   hashPasscode,
   roomExpiry,
   validatePasscode
@@ -36,6 +37,10 @@ export default async function handler(req, res) {
     const now = Date.now();
     const passcodeHash = hashPasscode(passcode);
     const expiresAt = new Date(roomExpiry(now)).toISOString();
+    // Opaque proof of hosthood, stored server-side and handed to the
+    // creator once. The browser keeps it in sessionStorage and presents
+    // it to /api/room/start-capture — never in URLs, never to the guest.
+    const hostToken = generateToken();
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const roomId = generateRoomId();
@@ -44,11 +49,12 @@ export default async function handler(req, res) {
       const { error } = await db.from('rooms').insert({
         id: roomId,
         passcode_hash: passcodeHash,
-        expires_at: expiresAt
+        expires_at: expiresAt,
+        host_token: hostToken
       });
 
       if (!error) {
-        return res.status(201).json({ roomId, expiresAt: roomExpiry(now) });
+        return res.status(201).json({ roomId, expiresAt: roomExpiry(now), hostToken });
       }
       if (error.code !== '23505') {
         throw error;

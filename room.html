@@ -3,148 +3,132 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Photobooth room — pose together, capture, and download your strip." />
+  <meta name="description" content="Photobooth room — pose together, capture, and keep your strip." />
   <title>Room — Online Photobooth</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23d99a2b'/%3E%3Ccircle cx='8' cy='8' r='3.2' fill='%230e0d0b'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/src/style.css" />
+  <script>
+    try { if (localStorage.getItem('photobooth:theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+  </script>
 </head>
 <body>
-  <header class="site-header room-topbar">
-    <div class="site-header-inner">
-      <a class="brand" href="/" aria-label="Back to lobby">
-        <span class="brand-mark" aria-hidden="true">&#128247;</span>
-        <span class="brand-word">Online&nbsp;Photobooth</span>
-      </a>
-      <div class="room-meta">
-        <button id="room-chip" class="room-chip mono" type="button" title="Click to copy room code">
-          ROOM <span id="room-id">······</span>
-        </button>
-        <span id="role-badge" class="role-badge">HOST</span>
-      </div>
-    </div>
+  <header class="topbar">
+    <a class="wordmark" href="/" aria-label="Back to lobby">Photobooth</a>
+    <p class="roomline">
+      <button id="room-chip" class="roomcode mono" type="button" title="Copy room code">Room <span id="room-id">······</span></button>
+      <span class="sep" aria-hidden="true">·</span>
+      <span id="role-badge">Host</span>
+      <span class="sep" aria-hidden="true">·</span>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle light and dark theme">Light</button>
+    </p>
   </header>
 
-  <main class="page room-page">
-    <p class="tagline room-role" id="role-label"></p>
+  <main class="page room">
+    <p class="roleline" id="role-label"></p>
 
-    <!-- Stepper: Setup → Capture → Review → Export. Highlight follows visible section via CSS :has(). -->
-    <ol class="stepper" aria-label="Session progress">
-      <li data-step="setup"><span>1</span>Setup</li>
-      <li data-step="capture"><span>2</span>Capture</li>
-      <li data-step="review"><span>3</span>Review</li>
-      <li data-step="export"><span>4</span>Export</li>
+    <ol class="steps" aria-label="Session progress">
+      <li data-step="setup"><span>01</span>Setup</li>
+      <li data-step="capture"><span>02</span>Capture</li>
+      <li data-step="review"><span>03</span>Review</li>
+      <li data-step="export"><span>04</span>Export</li>
     </ol>
 
-    <div id="error-box" class="error-box hidden" role="alert">
+    <div id="error-box" class="errorbox hidden" role="alert">
       <p id="error-message"></p>
-      <button id="retry-btn" type="button" class="btn-secondary">Try again</button>
+      <button id="retry-btn" type="button" class="btn">Try again</button>
     </div>
 
     <div class="room-shell">
-      <!-- Stage column -->
-      <section id="stage-area" class="hidden stage-col" aria-label="Live stage">
-        <div id="proximity-warning" class="proximity-warning hidden" role="alert">
+      <section id="stage-area" class="hidden stage" aria-label="Shared stage">
+        <p id="proximity-warning" class="proximity hidden" role="alert">
           You are too close to the camera — please step back.
+        </p>
+        <div class="canvas-frame">
+          <canvas id="stage-canvas" class="stage-canvas"></canvas>
+          <div id="flash-overlay" class="flash-overlay hidden"></div>
+          <div id="countdown-overlay" class="countdown-overlay hidden">
+            <div id="countdown-title" class="countdown-title">Get ready</div>
+            <span id="countdown-number" class="countdown-number"></span>
+          </div>
         </div>
-        <div class="card stage-card">
-          <div class="canvas-wrapper">
-            <canvas id="stage-canvas" class="stage-canvas"></canvas>
-            <div id="flash-overlay" class="flash-overlay hidden"></div>
-            <div id="countdown-overlay" class="countdown-overlay hidden">
-              <div id="countdown-title" class="countdown-title">Get ready</div>
-              <span id="countdown-number" class="countdown-number"></span>
-            </div>
-          </div>
-          <div id="capture-progress" class="capture-progress hidden" role="progressbar" aria-label="Capture progress">
-            <div id="capture-bar" class="capture-bar"></div>
-            <span id="capture-label" class="capture-label"></span>
-          </div>
+        <div id="capture-progress" class="meter hidden" role="progressbar" aria-label="Capture progress">
+          <div id="capture-bar" class="meter-fill"></div>
+          <span id="capture-label" class="meter-text"></span>
         </div>
       </section>
 
-      <!-- Sidebar: controls + customization + people (revealed with the stage) -->
-      <aside id="sidebar" class="side-col hidden" aria-label="Session controls">
-        <section id="controls" class="card hidden controls-card">
-          <h2>Ready check</h2>
-          <div id="ready-status" class="message ready-status" role="status"></div>
-          <button id="ready-btn" type="button" class="btn-ready">Ready</button>
-          <button id="start-btn" type="button" class="btn-primary hidden">Start countdown &rarr;</button>
+      <aside id="sidebar" class="hidden side" aria-label="Session controls">
+        <section id="controls" class="hidden block" aria-label="Ready check">
+          <h2>Ready</h2>
+          <p id="ready-status" class="message ready-status" role="status"></p>
+          <div class="action-stack">
+            <button id="ready-btn" type="button" class="btn btn-primary btn-block">Ready</button>
+            <button id="start-btn" type="button" class="btn btn-primary btn-block hidden">Start countdown</button>
+          </div>
+          <div class="mic-row">
+            <button id="mic-btn" type="button" class="btn btn-quiet" aria-pressed="true">Microphone on</button>
+          </div>
         </section>
 
-        <section class="card customize-card" aria-label="Customize the scene">
+        <section class="block" aria-label="Scene">
           <h2>Scene</h2>
-          <div class="control-group">
-            <h3 class="control-label">Background <span class="hint">shared</span></h3>
-            <div id="bg-picker" class="bg-picker" role="toolbar" aria-label="Background"></div>
-          </div>
-          <div class="control-group">
-            <h3 class="control-label">Shots <span class="hint">synced</span></h3>
-            <div id="layout-picker" class="layout-picker" role="toolbar" aria-label="Photo layout"></div>
-          </div>
-          <div class="control-group">
-            <h3 class="control-label">AR filter <span class="hint">yours only</span></h3>
-            <div id="filter-picker" class="filter-picker" role="toolbar" aria-label="AR Filter"></div>
-          </div>
+          <h3 class="grouplabel">Background <span class="note">shared</span></h3>
+          <div id="bg-picker" class="swatches" role="toolbar" aria-label="Background"></div>
+          <h3 class="grouplabel">Shots <span class="note">synced</span></h3>
+          <div id="layout-picker" class="choices" role="toolbar" aria-label="Photo layout"></div>
+          <h3 class="grouplabel">Filter <span class="note">yours only</span></h3>
+          <div id="filter-picker" class="choices" role="toolbar" aria-label="AR Filter"></div>
         </section>
 
-        <section class="card people-card" aria-label="People & connection">
+        <section class="block" aria-label="Session">
           <h2>Session</h2>
-          <p id="peer-status" class="people-status">Starting camera…</p>
-          <p id="participants" class="people-sub"></p>
+          <p id="peer-status" class="conn">Starting camera…</p>
+          <p id="participants" class="mono small"></p>
         </section>
       </aside>
     </div>
 
-    <!-- Review + export -->
-    <section id="review-area" class="card hidden review-card">
+    <section id="review-area" class="hidden review">
       <div id="selection-phase">
-        <div class="review-head">
-          <div>
-            <h2>Choose your photos</h2>
-            <p id="selection-counter" class="review-sub">Select 4 photos for your strip</p>
-          </div>
-          <div class="selection-meter" aria-hidden="true"><span id="selection-meter-fill"></span></div>
-        </div>
+        <h2>Choose your photos</h2>
+        <p id="burst-waiting" class="sub hidden">Waiting for the host's photos to arrive…</p>
+        <p id="selection-counter" class="sub">Select 4 photos for your strip</p>
+        <div class="meter" aria-hidden="true"><span id="selection-meter-fill" class="meter-fill"></span></div>
         <div id="burst-grid" class="burst-grid"></div>
-        <div class="confirm-bar">
-          <button id="confirm-selection-btn" type="button" class="btn-primary hidden">Confirm selection &rarr;</button>
-        </div>
+        <p class="btnrow">
+          <button id="confirm-selection-btn" type="button" class="btn btn-primary hidden">Confirm selection</button>
+        </p>
       </div>
 
       <div id="strip-customization" class="hidden">
-        <h3>Customize your strip</h3>
-
-        <div class="strip-controls">
-          <span class="control-label" id="theme-label">Strip theme</span>
-          <div id="strip-theme-picker" class="strip-theme-picker" role="toolbar" aria-labelledby="theme-label"></div>
-
-          <label for="strip-caption-input">Custom caption (optional)</label>
-          <input id="strip-caption-input" type="text" placeholder="e.g. Best friends forever" maxlength="40" />
-        </div>
-
-        <div class="strip-preview-wrapper">
+        <h2>Your strip</h2>
+        <h3 class="grouplabel" id="theme-label">Theme</h3>
+        <div id="strip-theme-picker" class="swatches" role="toolbar" aria-labelledby="theme-label"></div>
+        <label for="strip-caption-input">Caption</label>
+        <input id="strip-caption-input" type="text" placeholder="e.g. Best friends forever" maxlength="40" />
+        <div class="strippreview">
           <canvas id="strip-canvas" class="strip-canvas"></canvas>
         </div>
-
-        <div class="action-buttons">
-          <button id="download-strip-btn" type="button" class="btn-primary">Download photo strip (PNG)</button>
-          <button id="download-recap-btn" type="button" class="btn-secondary">Generate recap video</button>
-          <button id="retake-btn" type="button" class="btn-ghost">Retake photos</button>
+        <p class="btnrow">
+          <button id="download-strip-btn" type="button" class="btn btn-primary">Download strip (PNG)</button>
+          <button id="download-recap-btn" type="button" class="btn">Recap video</button>
+          <button id="retake-btn" type="button" class="btn btn-quiet">Retake</button>
+        </p>
+        <div id="recap-progress-container" class="meter hidden" role="progressbar" aria-label="Video progress">
+          <div id="recap-bar" class="meter-fill"></div>
+          <span id="recap-label" class="meter-text">Generating video...</span>
         </div>
-
-        <div id="recap-progress-container" class="capture-progress hidden" role="progressbar" aria-label="Video progress">
-          <div id="recap-bar" class="capture-bar"></div>
-          <span id="recap-label" class="capture-label">Generating video...</span>
-        </div>
+        <p id="recap-note" class="message" role="status"></p>
       </div>
     </section>
 
-    <p class="tagline back-link"><a href="/">&larr; Back to lobby</a></p>
+    <p class="back"><a href="/">Back to lobby</a></p>
   </main>
 
   <script type="module" src="/src/room.js"></script>

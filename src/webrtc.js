@@ -26,7 +26,29 @@ export async function getLocalStream() {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser does not support camera access.');
   }
-  return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  } catch (err) {
+    // A denied or missing microphone must not take the camera down with
+    // it — retry video-only and let the UI report the mic as unavailable.
+    // Callers detect that via stream.getAudioTracks().length === 0.
+    if (
+      err?.name === 'NotAllowedError' ||
+      err?.name === 'NotFoundError' ||
+      err?.name === 'OverconstrainedError'
+    ) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video: true });
+      } catch {
+        throw err; // The camera itself failed: surface the original error.
+      }
+    }
+    throw err;
+  }
+}
+
+export function hasLiveMic(stream) {
+  return stream.getAudioTracks().some((t) => t.readyState === 'live');
 }
 
 // ICE candidates can arrive before setRemoteDescription() finishes; applying
@@ -64,8 +86,37 @@ export function createCandidateQueue() {
   };
 }
 
-export function createConnectionMonitor(handlers, graceMs = 5000) {
+// 'new' / 'checking' / 'connecting' states are intentionally silent in
+// the state machine, so a handshake that never completes would hang
+// forever with no feedback. arm() starts a watchdog when the SDP
+// handshake begins; if ICE never reaches 'connected' in time it escalates
+// to onFailed, which surfaces the existing retry/error UI.
+// After ICE reaches 'failed', getStats() tells us whether a TURN relay
+// candidate was ever used. If none was, the relay path is the likely
+// culprit (TURN unreachable/exhausted); otherwise it's a generic failure.
+// Detail passed to onFailed: { hasRelay: true | false | null }, where
+// null means stats could not be read.
+export async function probeRelayUsage(pc) {
+  try {
+    const stats = await pc.getStats();
+    let hasRelay = false;
+    stats.forEach((report) => {
+      if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+        if (report.localCandidateType === 'relay' || report.remoteCandidateType === 'relay') {
+          hasRelay = true;
+        }
+      }
+    });
+    return hasRelay;
+  } catch {
+    return null;
+  }
+}
+
+export function createConnectionMonitor(handlers, graceMs = 5000, connectTimeoutMs = 25000) {
   let timer = null;
+  let connectTimer = null;
+  let pc = null;
 
   function clearTimer() {
     if (timer !== null) {
@@ -74,11 +125,22 @@ export function createConnectionMonitor(handlers, graceMs = 5000) {
     }
   }
 
+  function clearConnectTimer() {
+    if (connectTimer !== null) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+  }
+
   return {
+    setPeerConnection(peerConnection) {
+      pc = peerConnection;
+    },
     handle(state) {
       switch (state) {
         case 'connected':
           clearTimer();
+          clearConnectTimer();
           handlers.onConnected?.();
           break;
         case 'disconnected':
@@ -90,17 +152,36 @@ export function createConnectionMonitor(handlers, graceMs = 5000) {
             }, graceMs);
           }
           break;
-        case 'failed':
+        case 'failed': {
           clearTimer();
-          handlers.onFailed?.();
+          clearConnectTimer();
+          if (pc) {
+            probeRelayUsage(pc).then((hasRelay) => {
+              handlers.onFailed?.({ hasRelay });
+            });
+          } else {
+            handlers.onFailed?.({ hasRelay: null });
+          }
           break;
+        }
         case 'closed':
           clearTimer();
+          clearConnectTimer();
           break;
+      }
+    },
+    arm() {
+      if (connectTimer === null) {
+        connectTimer = setTimeout(() => {
+          connectTimer = null;
+          handlers.onTimeout?.();
+        }, connectTimeoutMs);
       }
     },
     dispose() {
       clearTimer();
+      clearConnectTimer();
+      pc = null;
     }
   };
 }
@@ -123,8 +204,10 @@ function setupPeerConnection(pc, localStream, callbacks) {
       callbacks.onStateChange?.('reconnecting');
       pc.restartIce?.();
     },
-    onFailed: () => callbacks.onStateChange?.('failed')
+    onFailed: (detail) => callbacks.onStateChange?.('failed', detail),
+    onTimeout: () => callbacks.onStateChange?.('failed', { hasRelay: null })
   });
+  monitor.setPeerConnection(pc);
   pc.onconnectionstatechange = () => monitor.handle(pc.connectionState);
 
   return { queue, monitor };
@@ -216,7 +299,9 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
           type: 'broadcast',
           event: 'ice-host',
           payload: event.candidate.toJSON()
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('Host ICE broadcast send failed:', err?.message);
+        });
       }
     };
 
@@ -226,6 +311,7 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
       try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
+        monitor.arm();
         const sdpJson = JSON.stringify({ type: offer.type, sdp: offer.sdp });
         // Persist first so a guest that just joined can select it, then
         // broadcast for the already-subscribed peer.
@@ -311,7 +397,9 @@ export async function guestConnect(supabase, roomId, localStream, callbacks) {
           type: 'broadcast',
           event: 'ice-guest',
           payload: event.candidate.toJSON()
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('Guest ICE broadcast send failed:', err?.message);
+        });
       }
     };
 
@@ -324,6 +412,7 @@ export async function guestConnect(supabase, roomId, localStream, callbacks) {
 
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        monitor.arm();
         const sdpJson = JSON.stringify({ type: answer.type, sdp: answer.sdp });
         await supabase.from('rooms').update({ answer_sdp: sdpJson }).eq('id', roomId);
         await channel.send({ type: 'broadcast', event: 'answer', payload: { type: answer.type, sdp: answer.sdp } });

@@ -14,29 +14,117 @@ export async function createSegmenter() {
   });
 }
 
+// Mean confidence of a mask — the person mask is normally the sparser
+// one, but a close-up subject can fill most of the frame, so "sparser"
+// alone flaps between the two masks frame to frame (each flip inverts the
+// cutout, which reads as flicker). Near-ties therefore hold the previous
+// pick; only a decisive margin switches it.
+export const MASK_PARITY_MARGIN = 0.05;
+
+function maskMean(mask) {
+  const data = mask.getAsFloat32Array();
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) sum += data[i];
+  return data.length > 0 ? sum / data.length : 0;
+}
+
+// Pure mask-index selection, exported for unit tests. means holds one mean
+// per candidate mask; prevIndex/prevLen describe the previous pick (-1 and
+// 0 when there is none, e.g. first run or resolution change).
+export function pickMaskIndex(means, prevIndex, prevLen, curLen) {
+  if (means.length < 2) return 0;
+  const diff = Math.abs(means[0] - means[1]);
+  if (prevIndex >= 0 && prevIndex < means.length && curLen === prevLen && diff < MASK_PARITY_MARGIN) {
+    return prevIndex;
+  }
+  return means[0] <= means[1] ? 0 : 1;
+}
+
+let lastParity = -1;
+let lastParityLen = 0;
+
+// Test hook: parity state is module-level so consecutive frames are stable;
+// tests reset it between cases.
+export function resetMaskParityForTests() {
+  lastParity = -1;
+  lastParityLen = 0;
+}
+
 // Returns the person-confidence mask from a segmenter result as
-// { data: Float32Array, width, height }. The selfie model may emit one or
-// two confidence masks; when there are two (background + person), the person
-// is the sparser one — people rarely fill most of the frame.
+// { data: Float32Array, width, height }.
 export function extractPersonMask(result) {
   const masks = result.confidenceMasks;
   if (!masks || masks.length === 0) return null;
 
   let mask = masks[0];
+  lastMaskCount = masks.length;
   if (masks.length > 1) {
-    let bestMean = Infinity;
-    for (const candidate of masks) {
-      const data = candidate.getAsFloat32Array();
-      let sum = 0;
-      for (let i = 0; i < data.length; i++) sum += data[i];
-      const mean = sum / data.length;
-      if (mean < bestMean) {
-        bestMean = mean;
-        mask = candidate;
-      }
-    }
+    const means = masks.map(maskMean);
+    const curLen = masks[0].getAsFloat32Array().length;
+    const idx = pickMaskIndex(means, lastParity, lastParityLen, curLen);
+    lastParity = idx;
+    lastParityLen = curLen;
+    lastMeans = means;
+    mask = masks[idx];
   }
 
   const data = mask.getAsFloat32Array();
+  if (masks.length === 1) {
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i];
+    lastMeans = data.length > 0 ? [sum / data.length] : [0];
+  }
   return { data, width: mask.width, height: mask.height };
+}
+
+// Motion-aware temporal blending. A fixed blend (e.g. always 70/30) smears
+// a moving person into a double-exposure ghost when consecutive masks
+// barely overlap; blending only near-static masks kills jitter without the
+// ghost. Returns the alpha weight for the NEW mask.
+export const MOTION_BLEND_DIFF = 0.025;
+
+export function meanAbsDiff(a, b) {
+  const n = Math.min(a.length, b.length);
+  if (n === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const d = a[i] - b[i];
+    sum += d < 0 ? -d : d;
+  }
+  return sum / n;
+}
+
+export function computeBlendAlpha(prev, cur) {
+  if (!prev || prev.length !== cur.length) return 1;
+  return meanAbsDiff(prev, cur) > MOTION_BLEND_DIFF ? 0.9 : 0.7;
+}
+
+// Exact frame counters answer "did the camera advance?" currentTime is
+// deliberately NOT consulted: its granularity is implementation-defined,
+// so gating on its exact value can starve updates on some browsers. The
+// decoded-frame counter increments per decoded frame by definition —
+// either it exists and is exact, or the caller treats the slot as always
+// eligible. No clocks, no override timers, no distortion of cadence.
+export function videoFrameCount(video) {
+  try {
+    const q = video.getVideoPlaybackQuality?.();
+    if (q && typeof q.totalVideoFrames === 'number') return q.totalVideoFrames;
+  } catch {
+    // No counter — caller treats the slot as always eligible.
+  }
+  return null;
+}
+
+// Debug snapshot for the ?perf=1 HUD: which mask parity is active, the
+// means behind the pick, and how many candidate masks the model emitted.
+let lastMeans = [];
+let lastMaskCount = 0;
+
+export function getMaskDebug() {
+  return {
+    parity: lastParity,
+    parityLen: lastParityLen,
+    means: lastMeans.slice(),
+    maskCount: lastMaskCount
+  };
 }

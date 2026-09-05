@@ -1,27 +1,101 @@
-import { renderPhotoStrip, resolveDrawable } from './photostrip.js';
+import {
+  computeStripGeometry,
+  stripFooterText,
+  STRIP_THEMES,
+  resolveDrawable
+} from './photostrip.js';
 
 export function isRecapSupported() {
   return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
+function pickRecapMimeType() {
+  const candidates = [
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4'
+  ];
+  for (const type of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(type)) return type;
+    } catch {
+      // Ignore and try the next candidate.
+    }
+  }
+  return '';
+}
+
+// Resolves once the clip can render frames, rejects on error/timeout so a
+// bad clip becomes an explicit still-photo fallback for its slot.
+function clipReady(video, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Clip load timed out'));
+    }, timeoutMs);
+    function cleanup() {
+      clearTimeout(timer);
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onError);
+    }
+    function onReady() {
+      cleanup();
+      resolve();
+    }
+    function onError() {
+      cleanup();
+      reject(new Error('Clip could not be decoded'));
+    }
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onError);
+  });
+}
+
+function sourceSize(source) {
+  const w = source.videoWidth || source.naturalWidth || source.width || 0;
+  const h = source.videoHeight || source.naturalHeight || source.height || 0;
+  return { w, h };
+}
+
+// Cover-fit a video frame or still photo into a strip cell.
+function drawCoverInto(ctx, source, cell) {
+  const { w: sw, h: sh } = sourceSize(source);
+  if (!sw || !sh) return;
+  const scale = Math.max(cell.w / sw, cell.h / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  const dx = cell.x + (cell.w - dw) / 2;
+  const dy = cell.y + (cell.h - dh) / 2;
+  ctx.drawImage(source, dx, dy, dw, dh);
+}
+
 /**
- * Generates a recap video showing each selected strip's burst frames
- * followed by the final composited photo.
+ * Generates the living-strip recap: the exact selected photostrip layout,
+ * except each slot plays its own countdown recording instead of the final
+ * still photo. The result feels like the original strip, but alive.
+ *
+ * Slot association is by capture identity, never by timing: clips[i] is the
+ * recording for capturedFrames[i], and selectedIndices picks which captures
+ * (and therefore which clips) appear, in selection order.
  *
  * @param {Object} options
- * @param {Blob[]} options.frames - All captured frames (flat array)
- * @param {number[]} options.selectedIndices - Indices of selected frames
- * @param {number} options.totalShots - Total number of shots (shots + 2)
- * @param {string} [options.themeId='white'] - Strip theme
- * @param {string} [options.caption=''] - Strip caption
- * @param {string} [options.layoutType='vertical'] - 'vertical' | 'grid'
+ * @param {Blob[]} options.frames - All captured stills (flat array)
+ * @param {Array<Blob|null>} options.clips - Countdown clip per captured frame
+ *   index. Missing/failed recordings are null and fall back to the still.
+ * @param {number[]} options.selectedIndices - Capture indices in selection order
+ * @param {string} [options.themeId='white'] Strip theme
+ * @param {string} [options.caption=''] Strip caption
+ * @param {string} [options.layoutType='vertical'] 'vertical' | 'grid'
  * @param {Function} [onProgress]
- * @returns {Promise<Blob>}
+ * @returns {Promise<{blob: Blob, staticSlots: number[]}>} The video plus the
+ *   0-based selection positions that fell back to stills (empty when every
+ *   slot plays its real recording).
  */
 export async function generateRecapVideo({
   frames = [],
+  clips = [],
   selectedIndices = [],
-  totalShots = 4,
   themeId = 'white',
   caption = '',
   layoutType = 'vertical'
@@ -30,274 +104,150 @@ export async function generateRecapVideo({
     throw new Error('Video recording is not supported in this browser.');
   }
 
-  const images = await Promise.all(frames.map(resolveDrawable));
-  if (images.length === 0) throw new Error('No frames for recap video');
+  // Selection order IS the slot order — capture identity, not timing.
+  const order = selectedIndices.filter((idx) => frames[idx]);
+  if (order.length === 0) throw new Error('No photos selected for recap video');
 
-  // Group frames by shot index
-  const framesPerShot = Math.ceil(images.length / totalShots);
-  const shots = [];
-  for (let s = 0; s < totalShots; s++) {
-    const shotFrames = [];
-    for (let f = 0; f < framesPerShot; f++) {
-      const idx = s * framesPerShot + f;
-      if (idx < images.length && images[idx]) {
-        shotFrames.push(images[idx]);
-      }
+  const count = order.length;
+  const theme = STRIP_THEMES.find((t) => t.id === themeId) || STRIP_THEMES[0];
+  const geometry = computeStripGeometry(count, layoutType);
+  const footerText = stripFooterText(caption);
+
+  // Still photos double as explicit fallbacks for missing clips.
+  const stills = await Promise.all(
+    order.map((idx) => resolveDrawable(frames[idx]).catch(() => null))
+  );
+
+  // One video element per slot, aligned to selection order.
+  const slotVideos = [];
+  const clipUrls = [];
+  const staticSlots = [];
+  for (let pos = 0; pos < count; pos++) {
+    const clip = clips[order[pos]] ?? null;
+    if (!clip) {
+      slotVideos.push(null);
+      staticSlots.push(pos);
+      continue;
     }
-    if (shotFrames.length > 0) {
-      shots.push({ frames: shotFrames, selected: selectedIndices.includes(s * framesPerShot) });
-    }
-  }
-
-  // Filter to selected shots only
-  const selectedShots = shots.filter((s) => s.selected);
-  if (selectedShots.length === 0) {
-    // Fallback: use first shot
-    selectedShots.push(shots[0]);
-  }
-
-  // Generate final strip photo from selected frames
-  const selectedBlobs = selectedIndices.map((idx) => frames[idx]).filter(Boolean);
-  let finalStripImg = null;
-  if (selectedBlobs.length > 0) {
     try {
-      const stripCanvas = await renderPhotoStrip({
-        frames: selectedBlobs,
-        themeId,
-        caption,
-        layoutType
-      });
-      finalStripImg = await resolveDrawable(stripCanvas);
-    } catch (err) {
-      console.warn('Could not render final strip for recap:', err);
+      const url = URL.createObjectURL(clip);
+      clipUrls.push(url);
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.src = url;
+      await clipReady(video);
+      slotVideos.push(video);
+    } catch {
+      slotVideos.push(null);
+      staticSlots.push(pos);
     }
   }
 
-  // Canvas setup
-  const WIDTH = 1280;
-  const HEIGHT = 720;
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  canvas.width = geometry.canvasW;
+  canvas.height = geometry.canvasH;
   const ctx = canvas.getContext('2d');
 
-  const stream = canvas.captureStream(30);
-
-  const mimeTypes = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-    'video/mp4'
-  ];
-  const mimeType = mimeTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-  const chunks = [];
-
-  recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) {
-      chunks.push(e.data);
+  function drawFrame() {
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let pos = 0; pos < count; pos++) {
+      const cell = geometry.cells[pos];
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(cell.x - 2, cell.y - 2, cell.w + 4, cell.h + 4);
+      const video = slotVideos[pos];
+      if (video && video.readyState >= 2) {
+        drawCoverInto(ctx, video, cell);
+      } else if (stills[pos]) {
+        drawCoverInto(ctx, stills[pos], cell);
+      }
     }
-  };
+    ctx.fillStyle = theme.text;
+    ctx.font = geometry.footerFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2);
+  }
 
+  // 60fps capture with an explicit bitrate: a tall 880x2090 strip starves
+  // the encoder default, which drops frames and reads as low fps. 12 Mbps
+  // VP9 holds the full strip at display rate.
+  const stream = canvas.captureStream(60);
+  const mimeType = pickRecapMimeType();
+  const recorder = new MediaRecorder(
+    stream,
+    mimeType
+      ? { mimeType, videoBitsPerSecond: 12_000_000 }
+      : { videoBitsPerSecond: 12_000_000 }
+  );
+  const chunks = [];
+  recorder.ondataavailable = (event) => {
+    if (event.data && event.data.size > 0) chunks.push(event.data);
+  };
   const recordingFinished = new Promise((resolve, reject) => {
     recorder.onstop = () => {
-      const resultBlob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
-      resolve(resultBlob);
+      resolve(new Blob(chunks, { type: recorder.mimeType || 'video/webm' }));
     };
-    recorder.onerror = (err) => reject(err);
+    recorder.onerror = (event) => reject(event?.error || new Error('Recording failed'));
   });
 
-  recorder.start();
+  const allStatic = staticSlots.length === count;
+  const finiteDurations = slotVideos
+    .map((v) => (v && isFinite(v.duration) && v.duration > 0 ? v.duration : 0))
+    .filter((d) => d > 0);
+  const expectedMs = allStatic
+    ? 3000
+    : Math.max(...finiteDurations, 0) * 1000 || 8000;
 
-  // Timing constants (in ms)
-  const BURST_FRAME_DURATION = 200;   // ms per burst frame
-  const BURST_FADE_DURATION = 80;     // ms crossfade between burst frames
-  const FINAL_HOLD_DURATION = 2000;   // ms to show final strip
-  const TRANSITION_DURATION = 400;    // ms crossfade between shots
-  const FPS = 30;
-  const interval = 1000 / FPS;
+  recorder.start(250);
+  const startAt = performance.now();
 
-  // Calculate total duration
-  let totalDuration = 0;
-  for (let i = 0; i < selectedShots.length; i++) {
-    const shot = selectedShots[i];
-    totalDuration += shot.frames.length * BURST_FRAME_DURATION;
-    totalDuration += FINAL_HOLD_DURATION;
-    if (i < selectedShots.length - 1) {
-      totalDuration += TRANSITION_DURATION;
-    }
-  }
-
-  let elapsed = 0;
-
-  // Helper: draw image centered and scaled to fit (cover) the canvas
-  function drawCover(img) {
-    const imgAspect = img.naturalWidth / img.naturalHeight;
-    const canvasAspect = WIDTH / HEIGHT;
-    let sx, sy, sw, sh;
-
-    if (imgAspect > canvasAspect) {
-      sh = img.naturalHeight;
-      sw = sh * canvasAspect;
-      sx = (img.naturalWidth - sw) / 2;
-      sy = 0;
-    } else {
-      sw = img.naturalWidth;
-      sh = sw / canvasAspect;
-      sx = 0;
-      sy = (img.naturalHeight - sh) / 2;
-    }
-
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, WIDTH, HEIGHT);
-  }
-
-  // Helper: draw final strip centered on dark background
-  function drawFinalStrip(img, alpha = 1) {
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    ctx.globalAlpha = alpha;
-
-    // Fit strip into canvas with padding
-    const padding = 40;
-    const maxW = WIDTH - padding * 2;
-    const maxH = HEIGHT - padding * 2;
-    const imgAspect = img.naturalWidth / img.naturalHeight;
-    const canvasAspect = maxW / maxH;
-
-    let drawW, drawH;
-    if (imgAspect > canvasAspect) {
-      drawW = maxW;
-      drawH = drawW / imgAspect;
-    } else {
-      drawH = maxH;
-      drawW = drawH * imgAspect;
-    }
-
-    const x = (WIDTH - drawW) / 2;
-    const y = (HEIGHT - drawH) / 2;
-    ctx.drawImage(img, x, y, drawW, drawH);
-
-    ctx.globalAlpha = 1;
-  }
-
-  // Render loop
-  for (let shotIdx = 0; shotIdx < selectedShots.length; shotIdx++) {
-    const shot = selectedShots[shotIdx];
-    const shotDuration = shot.frames.length * BURST_FRAME_DURATION;
-
-    // Phase 1: Burst animation
-    let shotElapsed = 0;
-    while (shotElapsed <= shotDuration) {
-      const frameIndex = Math.min(
-        Math.floor(shotElapsed / BURST_FRAME_DURATION),
-        shot.frames.length - 1
-      );
-      const currentFrame = shot.frames[frameIndex];
-      const frameElapsed = shotElapsed % BURST_FRAME_DURATION;
-
-      ctx.clearRect(0, 0, WIDTH, HEIGHT);
-
-      if (frameElapsed < BURST_FADE_DURATION && frameIndex > 0) {
-        const prevFrame = shot.frames[frameIndex - 1];
-        const progress = frameElapsed / BURST_FADE_DURATION;
-
-        drawCover(prevFrame);
-        ctx.globalAlpha = progress;
-        drawCover(currentFrame);
-        ctx.globalAlpha = 1;
-      } else {
-        drawCover(currentFrame);
-      }
-
-      // Progress bar overlay
-      const progress = Math.min(100, Math.round((elapsed / totalDuration) * 100));
-      onProgress?.(progress);
-
-      await new Promise((r) => setTimeout(r, interval));
-      elapsed += interval;
-      shotElapsed += interval;
-    }
-
-    // Phase 2: Final strip photo
-    let finalElapsed = 0;
-    while (finalElapsed <= FINAL_HOLD_DURATION) {
-      ctx.clearRect(0, 0, WIDTH, HEIGHT);
-
-      if (finalStripImg) {
-        // Zoom-in effect on final strip
-        const progress = Math.min(1, finalElapsed / FINAL_HOLD_DURATION);
-        const scale = 1 + progress * 0.03; // subtle 3% zoom
-        const zoomProgress = easeOutCubic(progress);
-
-        ctx.save();
-        ctx.translate(WIDTH / 2, HEIGHT / 2);
-        ctx.scale(scale, scale);
-        ctx.translate(-WIDTH / 2, -HEIGHT / 2);
-        drawFinalStrip(finalStripImg);
-        ctx.restore();
-      } else {
-        ctx.fillStyle = '#111';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-      }
-
-      const progress = Math.min(100, Math.round((elapsed / totalDuration) * 100));
-      onProgress?.(progress);
-
-      await new Promise((r) => setTimeout(r, interval));
-      elapsed += interval;
-      finalElapsed += interval;
-    }
-
-    // Phase 3: Transition to next shot (crossfade)
-    if (shotIdx < selectedShots.length - 1) {
-      let transElapsed = 0;
-      while (transElapsed <= TRANSITION_DURATION) {
-        const progress = transElapsed / TRANSITION_DURATION;
-        const eased = easeInOutCubic(progress);
-
-        // Fade to black then fade in next shot
-        ctx.fillStyle = `rgba(0, 0, 0, ${eased < 0.5 ? eased * 2 : 1})`;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-        if (eased >= 0.5) {
-          // Start showing next shot's first frame
-          const nextShot = selectedShots[shotIdx + 1];
-          if (nextShot && nextShot.frames[0]) {
-            ctx.globalAlpha = (eased - 0.5) * 2;
-            drawCover(nextShot.frames[0]);
-            ctx.globalAlpha = 1;
+  try {
+    // Start every slot together so the strip comes alive as one piece.
+    await Promise.all(
+      slotVideos
+        .filter(Boolean)
+        .map((video) => {
+          try {
+            video.currentTime = 0;
+          } catch {
+            // Setting currentTime can throw before metadata; play anyway.
           }
-        }
+          return video.play().catch(() => null);
+        })
+    );
 
-        const progress2 = Math.min(100, Math.round((elapsed / totalDuration) * 100));
-        onProgress?.(progress2);
+    // Record until every clip has played through (ended videos hold their
+    // last frame), plus a short tail so the strip breathes before the cut.
+    // Driven by real playback state — never by assumed clip lengths.
+    const HARD_CAP_MS = 45000;
+    const minHold = allStatic ? expectedMs : 800;
+    const tailMs = allStatic ? 0 : 600;
+    for (;;) {
+      const elapsed = performance.now() - startAt;
+      drawFrame();
+      onProgress?.(Math.min(99, Math.round((elapsed / expectedMs) * 100)));
 
-        await new Promise((r) => setTimeout(r, interval));
-        elapsed += interval;
-        transElapsed += interval;
+      const videosDone = slotVideos.every((video) => !video || video.ended);
+      if (elapsed > HARD_CAP_MS) break;
+      if (videosDone && elapsed >= minHold + tailMs) break;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
+    onProgress?.(100);
+  } finally {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // recordingFinished rejects via onerror; fall through.
       }
     }
   }
 
-  // Final fade out
-  for (let f = 0; f < 10; f++) {
-    ctx.fillStyle = `rgba(0, 0, 0, ${(f + 1) / 10})`;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    await new Promise((r) => setTimeout(r, interval));
-  }
-
-  await new Promise((r) => setTimeout(r, 200));
-  recorder.stop();
-
-  return recordingFinished;
-}
-
-function easeOutCubic(t) {
-  return 1 - Math.pow(1 - t, 3);
-}
-
-function easeInOutCubic(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const blob = await recordingFinished;
+  for (const url of clipUrls) URL.revokeObjectURL(url);
+  return { blob, staticSlots };
 }
