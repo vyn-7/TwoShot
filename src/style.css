@@ -7,7 +7,7 @@
   --paper-2: #161310;
   --ink: #f1ece3;
   --faint: #a89e90;
-  --dim: #6f675c;
+  --dim: #857c70;
   --line: #282420;
   --accent: #d99a2b;
   --accent-hover: #bd8220;
@@ -30,7 +30,7 @@
   --paper-2: #efe9dc;
   --ink: #221c13;
   --faint: #5c5447;
-  --dim: #8c8371;
+  --dim: #6e6555;
   --line: #ddd2bd;
   --accent: #9a6308;
   --accent-hover: #7f5206;
@@ -86,7 +86,7 @@ input:focus-visible {
 
 /* ---- Top bar ---- */
 .topbar {
-  max-width: 880px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 1.1rem 1.5rem;
   display: flex;
@@ -130,8 +130,28 @@ input:focus-visible {
   font-size: 0.8rem;
   color: var(--faint);
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 0.3rem;
+  column-gap: 0.6rem;
+  justify-content: flex-end;
+}
+
+.lobby-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--faint);
+  text-decoration: none;
+}
+
+.lobby-link:hover {
+  color: var(--accent);
+}
+
+.lobby-link .icon {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 
 .roomcode {
@@ -142,6 +162,7 @@ input:focus-visible {
   padding: 0;
   cursor: pointer;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .roomcode:hover {
@@ -158,7 +179,7 @@ input:focus-visible {
 
 /* ---- Page ---- */
 .page {
-  max-width: 880px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 1.5rem 5rem;
 }
@@ -167,14 +188,58 @@ input:focus-visible {
   font-family: var(--font-mono);
 }
 
-.small {
-  font-size: 0.8rem;
+/* ---- Landing hero ---- */
+.hero-wrap {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 3rem;
+  align-items: center;
+  padding: 4.5rem 0 3.5rem;
 }
 
-/* ---- Landing hero ---- */
 .hero {
-  padding: 4.5rem 0 3.5rem;
-  max-width: 36rem;
+  padding: 0;
+  max-width: 34rem;
+}
+
+/* Countdown strip: typographic product visual, not decoration. Three real
+   frames stand in for the 10-to-1 run every shot counts down. */
+.count-strip {
+  margin: 0;
+  justify-self: center;
+  width: 208px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.count-cell {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.count-cell span {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.count-strip figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  text-align: center;
 }
 
 .kicker {
@@ -430,7 +495,26 @@ input:focus {
 
 /* ---- Room ---- */
 .page.room {
+  max-width: 1440px;
   padding-top: 2.2rem;
+}
+
+body:has(.page.room) .topbar {
+  max-width: 1440px;
+}
+
+/* Visually hidden but announced: keeps status updates for screen readers
+   without spending visible space on them. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .roleline {
@@ -487,15 +571,61 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
 
 .room-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 2.5rem;
+  grid-template-columns: 232px minmax(0, 1fr) 248px;
+  grid-template-areas: 'left stage right';
+  gap: 1.75rem;
   align-items: start;
+}
+
+#side-left {
+  grid-area: left;
+}
+
+#stage-area {
+  grid-area: stage;
+  min-width: 0;
+}
+
+#side-right {
+  grid-area: right;
 }
 
 .side {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.6rem;
+  min-width: 0;
+}
+
+@media (min-width: 1101px) {
+  /* Camera-app posture: the preview stays put while controls scroll beside it. */
+  .stage {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+@media (max-width: 1100px) {
+  .room-shell {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      'stage stage'
+      'left right';
+  }
+
+  .stage {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .room-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'stage'
+      'left'
+      'right';
+  }
 }
 
 .block h2 {
@@ -690,6 +820,51 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   color: var(--dim);
 }
 
+/* ---- Shutter: the capture action lives with the preview, camera-style. ---- */
+.shutter-bar {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0 0.25rem;
+}
+
+.shutter {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.shutter .icon {
+  width: 26px;
+  height: 26px;
+}
+
+.shutter:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.shutter:not(:disabled):hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.shutter:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+.shutter:disabled {
+  cursor: not-allowed;
+}
+
 /* ---- Pickers ---- */
 .swatches {
   display: flex;
@@ -788,11 +963,6 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   flex: none;
 }
 
-#participants {
-  color: var(--dim);
-  margin-top: 0.35rem;
-}
-
 /* ---- Review ---- */
 .review {
   margin-top: 3rem;
@@ -873,6 +1043,12 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   margin-top: 1.2rem;
 }
 
+/* The caption field is subordinate to the preview: cap it at a readable
+   measure instead of running the full content width. */
+#strip-caption-input {
+  max-width: 24rem;
+}
+
 .strippreview {
   margin: 1.5rem 0;
   display: flex;
@@ -892,20 +1068,6 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   display: block;
 }
 
-.back {
-  margin-top: 3rem;
-  font-size: 0.85rem;
-}
-
-.back a {
-  color: var(--dim);
-  text-decoration: none;
-}
-
-.back a:hover {
-  color: var(--ink);
-}
-
 /* ---- Scrollbar ---- */
 ::-webkit-scrollbar {
   width: 8px;
@@ -920,21 +1082,139 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   border-radius: 4px;
 }
 
+/* ---- Icons, participants, session meta ----
+   Inline SVGs inherit text color; rows carry presence, mic state, and a
+   live speaking pulse instead of prose status lines. */
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.12em;
+}
+
+.theme-toggle .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  display: block;
+}
+
+.mic-btn .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.mic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.conn.live::before {
+  background: var(--accent);
+}
+
+.participants {
+  list-style: none;
+  margin-top: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.participant {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  color: var(--faint);
+}
+
+.participant .p-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+  flex: none;
+}
+
+.participant.present .p-dot {
+  background: var(--accent);
+}
+
+.participant:not(.present) .p-name {
+  color: var(--dim);
+}
+
+.participant .p-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.participant .p-mic {
+  display: inline-flex;
+  color: var(--dim);
+}
+
+.participant .p-mic.muted {
+  color: var(--signal);
+}
+
+/* Readiness reads as signal: hollow ring until ready, amber check after. */
+.participant .p-ready {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--accent-ink);
+}
+
+.participant.ready .p-ready {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.participant .p-ready .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.participant.ready .p-name {
+  color: var(--ink);
+}
+
+.participant.speaking {
+  color: var(--ink);
+}
+
+.participant.speaking .p-dot {
+  animation: speak-pulse 1s ease-in-out infinite;
+}
+
+@keyframes speak-pulse {
+  50% { opacity: 0.35; }
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--dim);
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  margin-top: 0.7rem;
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 860px) {
-  .room-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .side {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem;
-    align-items: start;
-  }
-
   .side .block:last-child {
-    grid-column: 1 / -1;
+    margin-bottom: 0;
   }
 }
 
@@ -944,8 +1224,40 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
     display: none;
   }
 
-  .hero {
+  /* Keep the room topbar on one line: icon-only lobby link, and the
+     role badge drops out because the role line below already states it. */
+  .lobby-link span {
+    display: none;
+  }
+
+  #role-badge,
+  .roomline .sep {
+    display: none;
+  }
+
+  .roomline {
+    column-gap: 0.45rem;
+  }
+
+  .hero-wrap {
+    grid-template-columns: 1fr;
+    gap: 2rem;
     padding: 3rem 0 2.5rem;
+  }
+
+  .count-strip {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-self: start;
+  }
+
+  .count-cell {
+    flex: 1 1 0;
+  }
+
+  .count-strip figcaption {
+    flex-basis: 100%;
   }
 
   .entry {

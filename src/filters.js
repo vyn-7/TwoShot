@@ -30,6 +30,13 @@ export async function createFaceLandmarker() {
       baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' },
       runningMode: 'VIDEO',
       numFaces: 1,
+      // Hold the face lock through turns and partial occlusion instead of
+      // dropping it at the first weak frame: detection may acquire below
+      // full confidence, and an established track persists below it.
+      // Presence stays strict so posters/background faces don't stick.
+      minFaceDetectionConfidence: 0.4,
+      minFacePresenceConfidence: 0.5,
+      minTrackingConfidence: 0.4,
       outputFaceBlendshapes: false,
       outputFacialTransformationMatrixes: false
     });
@@ -82,7 +89,20 @@ function lerp(a, b, t) {
 
 const smoothHistory = new Map();
 
-function smoothLandmarks(landmarks, slotKey) {
+// How long a lost face lock keeps drawing before the filter hides.
+// Covers ~4 missed detections at the 70-120ms face cadence (blinks,
+// quick turns) without freezing a stale pose on screen indefinitely.
+export const LANDMARK_HOLD_MS = 500;
+
+export function isLandmarksFresh(lastAt, now = performance.now(), holdMs = LANDMARK_HOLD_MS) {
+  return typeof lastAt === 'number' && Number.isFinite(lastAt) && now - lastAt <= holdMs;
+}
+
+export function resetSmoothing(slotKey) {
+  smoothHistory.delete(slotKey || 'default');
+}
+
+export function smoothLandmarks(landmarks, slotKey) {
   const key = slotKey || 'default';
   const prev = smoothHistory.get(key);
   if (!prev || prev.length !== landmarks.length) {

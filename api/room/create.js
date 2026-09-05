@@ -5,6 +5,7 @@ import {
   generateToken,
   hashPasscode,
   roomExpiry,
+  sanitizeBrowserId,
   validatePasscode
 } from '../_lib/util.js';
 
@@ -14,12 +15,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const limit = await rateLimit('room/create', getClientIp(req));
+  const { passcode, fp } = req.body ?? {};
+  // Per-browser bucket when the client sent a well-formed ID, IP-only
+  // otherwise (private mode, old clients) — never a request failure.
+  const browserId = sanitizeBrowserId(fp);
+  const clientKey = browserId ? `${getClientIp(req)}:${browserId}` : getClientIp(req);
+  const limit = await rateLimit('room/create', clientKey);
   if (!limit.ok) {
     return res.status(limit.status).json({ error: limit.error });
   }
 
-  const { passcode } = req.body ?? {};
   const passcodeError = validatePasscode(passcode);
   if (passcodeError) {
     return res.status(400).json({ error: passcodeError });

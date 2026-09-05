@@ -26,7 +26,10 @@ import {
 } from './photostrip.js';
 import { generateRecapVideo, isRecapSupported } from './recap.js';
 import { startSlotRecorder } from './slotrecorder.js';
-import { createFaceLandmarker, detectFace, drawFilter, FILTERS } from './filters.js';
+import { createFaceLandmarker, detectFace, drawFilter, FILTERS, isLandmarksFresh, resetSmoothing } from './filters.js';
+import { getBrowserId } from './browser-id.js';
+import { ICONS } from './icons.js';
+import { VoiceMeter } from './voice.js';
 import './style.css';
 
 const params = new URLSearchParams(window.location.search);
@@ -35,7 +38,7 @@ const role = params.get('role') === 'guest' ? 'guest' : 'host';
 
 document.getElementById('room-id').textContent = roomId;
 document.getElementById('role-label').textContent =
-  role === 'host' ? 'You are the host — share the code above with your guest.' : 'You are the guest — get comfortable, the host starts the countdown.';
+  role === 'host' ? 'You are the host. Share the code above with your guest.' : 'You are the guest. Get comfortable, the host starts the countdown.';
 
 // Theme toggle: persisted, instant, no flash (an inline head script applies
 // the stored theme before first paint; this only handles the button).
@@ -43,7 +46,9 @@ const themeToggle = document.getElementById('theme-toggle');
 function renderThemeToggle() {
   if (!themeToggle) return;
   const light = document.documentElement.dataset.theme === 'light';
-  themeToggle.textContent = light ? 'Dark' : 'Light';
+  // Icon shows what switching gives you: sun in dark mode, moon in light.
+  themeToggle.innerHTML = light ? ICONS.moon : ICONS.sun;
+  themeToggle.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
 }
 themeToggle?.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -68,7 +73,7 @@ document.getElementById('room-chip')?.addEventListener('click', async () => {
     await navigator.clipboard.writeText(roomId);
     const chip = document.getElementById('room-chip');
     const original = chip.innerHTML;
-    chip.innerHTML = 'Copied';
+    chip.innerHTML = `${ICONS.check}<span>Copied</span>`;
     setTimeout(() => { chip.innerHTML = original; }, 1200);
   } catch {
     // Clipboard unavailable — code stays visible for manual copy
@@ -77,6 +82,7 @@ document.getElementById('room-chip')?.addEventListener('click', async () => {
 
 const statusEl = document.getElementById('peer-status');
 const participantsEl = document.getElementById('participants');
+const sessionMetaEl = document.getElementById('session-meta');
 const errorBox = document.getElementById('error-box');
 const errorMessageEl = document.getElementById('error-message');
 const retryBtn = document.getElementById('retry-btn');
@@ -119,7 +125,8 @@ function showError(message) {
   stageArea.classList.add('hidden');
   reviewArea.classList.add('hidden');
   controlsEl.classList.add('hidden');
-  document.getElementById('sidebar')?.classList.add('hidden');
+  document.getElementById('side-left')?.classList.add('hidden');
+  document.getElementById('side-right')?.classList.add('hidden');
   errorMessageEl.textContent = message;
 }
 
@@ -149,9 +156,7 @@ function watchRoomRow() {
   async function applyRoom(room) {
     if (!room) return;
     const minsLeft = Math.max(0, Math.round((new Date(room.expires_at) - Date.now()) / 60000));
-    participantsEl.textContent = `Expires in ~${minsLeft} min · Host: ${
-      room.host_joined ? 'present' : 'pending'
-    } · Guest: ${room.guest_joined ? 'joined' : 'waiting'}`;
+    sessionMetaEl.innerHTML = `${ICONS.clock}<span>Expires in about ${minsLeft} min</span>`;
 
     const id = room.background || DEFAULT_BACKGROUND;
     if (id !== currentBackground) currentBackground = id;
@@ -167,7 +172,8 @@ function watchRoomRow() {
       .maybeSingle();
     if (error && error.code !== 'PGRST116') {
       console.warn('Room state unavailable:', error.message);
-      participantsEl.textContent = '';
+      // Keep the last rendered rows; wiping them here would detach the
+      // participant list with no rebuild until the next successful refresh.
       return;
     }
     await applyRoom(data);
@@ -271,14 +277,14 @@ async function startSession(roomWatcher) {
       if (error) console.warn('Could not mark presence:', error.message);
     });
 
-  statusEl.textContent = 'Loading background removal…';
+  statusEl.textContent = 'Starting camera…';
   let segmenter;
   try {
     segmenter = await createSegmenter();
   } catch (err) {
     console.warn('Segmentation unavailable, showing raw camera:', err);
     segmenter = null;
-    statusEl.textContent = 'Background removal unavailable — using raw camera.';
+    statusEl.textContent = 'Background removal unavailable. Using raw camera.';
   }
 
   // Load face landmarker for AR filters (non-blocking)
@@ -293,7 +299,8 @@ async function startSession(roomWatcher) {
   hideError();
   stageArea.classList.remove('hidden');
   controlsEl.classList.remove('hidden');
-  document.getElementById('sidebar')?.classList.remove('hidden');
+  document.getElementById('side-left')?.classList.remove('hidden');
+  document.getElementById('side-right')?.classList.remove('hidden');
 
   // Device capability detection for performance tuning
   const isLowEnd = (() => {
@@ -311,6 +318,9 @@ async function startSession(roomWatcher) {
   })();
 
   const compositor = createCompositor(canvas, 1280, 720, isLowEnd);
+  // Speaking meters tap the streams already flowing (no extra capture).
+  // Levels only move once a user gesture resumes audio — see voiceTick.
+  const voice = new VoiceMeter();
   const slots = {
     host: { key: 'host', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false },
     guest: { key: 'guest', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false }
@@ -320,34 +330,102 @@ async function startSession(roomWatcher) {
   // same layout (Approach A consistency). The shared canvas is the only
   // preview — your own cutout is already in it, background removed.
   slots[role].video = makeVideoElement(localStream);
+  voice.resume();
+  voice.attach(role, localStream);
 
   // ---- Microphone ---------------------------------------------------------
   // The peer connection already carries your audio track; this button only
   // toggles whether the microphone captures. No separate audio system.
+  // Mute state is broadcast so the other side's participant row shows it.
   let micEnabled = hasLiveMic(localStream);
+  let remoteMicOn = null; // unknown until the peer's mic message arrives
+  let lastRoom = null;
+  const partRows = {};
+
+  function micStateIcon(enabled) {
+    return enabled ? ICONS.mic : ICONS.micOff;
+  }
 
   function renderMicButton() {
     if (!hasLiveMic(localStream)) {
       micBtn.disabled = true;
-      micBtn.textContent = 'Microphone unavailable';
+      micBtn.innerHTML = `${ICONS.micOff}<span>No microphone</span>`;
       micBtn.title = 'No microphone was found or access was denied. Your camera still works.';
       micBtn.setAttribute('aria-pressed', 'false');
       return;
     }
     micBtn.disabled = false;
-    micBtn.textContent = micEnabled ? 'Microphone on' : 'Microphone off';
+    // Label names the action, icon shows the current state.
+    micBtn.innerHTML = `${micStateIcon(micEnabled)}<span>${micEnabled ? 'Mute' : 'Unmute'}</span>`;
     micBtn.title = micEnabled ? 'Turn your microphone off' : 'Turn your microphone on';
     micBtn.setAttribute('aria-pressed', String(micEnabled));
     micBtn.classList.toggle('muted', !micEnabled);
   }
 
+  function broadcastMicState() {
+    dataChannelManager?.sendJson({ type: 'mic', on: micEnabled });
+  }
+
+  function ensureParticipantRows() {
+    if (partRows.host) return;
+    for (const key of ['host', 'guest']) {
+      const own = key === role;
+      const li = document.createElement('li');
+      li.className = 'participant';
+      li.id = `part-${key}`;
+      li.innerHTML =
+        `<span class="p-dot" aria-hidden="true"></span>` +
+        ICONS.user +
+        `<span class="p-name">${own ? `You · ${key === 'host' ? 'Host' : 'Guest'}` : (key === 'host' ? 'Host' : 'Guest')}</span>` +
+        `<span class="p-ready" aria-hidden="true"></span>` +
+        `<span class="p-mic" aria-hidden="true"></span>`;
+      participantsEl.appendChild(li);
+      partRows[key] = { li, mic: li.querySelector('.p-mic'), ready: li.querySelector('.p-ready') };
+    }
+  }
+
+  function renderParticipants(room = lastRoom) {
+    ensureParticipantRows();
+    if (room) lastRoom = room;
+    const presence = room
+      ? { host: Boolean(room.host_joined), guest: Boolean(room.guest_joined) }
+      : { host: true, guest: false };
+    const readiness = room
+      ? { host: Boolean(room.ready_host), guest: Boolean(room.ready_guest) }
+      : { host: false, guest: false };
+    for (const key of ['host', 'guest']) {
+      const row = partRows[key];
+      row.li.classList.toggle('present', presence[key]);
+      const isReady = readiness[key];
+      row.li.classList.toggle('ready', isReady);
+      row.ready.innerHTML = isReady ? ICONS.check : '';
+      const own = key === role;
+      let micHtml = '';
+      let muted = false;
+      if (own) {
+        muted = !micEnabled || !hasLiveMic(localStream);
+        micHtml = hasLiveMic(localStream) ? micStateIcon(micEnabled) : ICONS.micOff;
+      } else if (remoteMicOn !== null) {
+        muted = !remoteMicOn;
+        micHtml = remoteMicOn ? ICONS.mic : ICONS.micOff;
+      }
+      row.mic.innerHTML = micHtml;
+      row.mic.classList.toggle('muted', muted);
+      row.mic.classList.toggle('hidden', micHtml === '');
+    }
+  }
+
   micBtn.addEventListener('click', () => {
+    voice.resume();
     if (!hasLiveMic(localStream)) return;
     micEnabled = !micEnabled;
     for (const track of localStream.getAudioTracks()) track.enabled = micEnabled;
     renderMicButton();
+    renderParticipants();
+    broadcastMicState();
   });
   renderMicButton();
+  renderParticipants();
 
   // WebRTC Data Channel manager
   let dataChannelManager = null;
@@ -363,12 +441,14 @@ async function startSession(roomWatcher) {
         slots[role === 'host' ? 'guest' : 'host'].video = makeVideoElement(stream);
       }
       ensureRemoteAudio(stream);
+      voice.attach(role === 'host' ? 'guest' : 'host', stream);
       // A remote track existing is not a live connection yet — ICE may
       // still be checking. The 'connected' state reports the real thing.
       statusEl.textContent = 'Linking live preview…';
     },
     onDataChannel(dcm) {
       dataChannelManager = dcm;
+      broadcastMicState();
     },
     onDataMessage(msg) {
       if (msg.type === 'selection') {
@@ -391,6 +471,9 @@ async function startSession(roomWatcher) {
         buildBurstGrid();
       } else if (msg.type === 'filter') {
         remoteFilterId = msg.filterId || 'none';
+      } else if (msg.type === 'mic') {
+        remoteMicOn = msg.on !== false;
+        renderParticipants();
       } else if (msg.type === 'retake') {
         returnToStage();
       }
@@ -416,17 +499,20 @@ async function startSession(roomWatcher) {
       switch (state) {
         case 'connected':
           statusEl.textContent = 'Connected.';
+          statusEl.classList.add('live');
           break;
         case 'reconnecting':
-          statusEl.textContent = 'Connection lost — trying to recover…';
+          statusEl.textContent = 'Connection lost. Trying to recover…';
+          statusEl.classList.remove('live');
           break;
         case 'failed':
+          statusEl.classList.remove('live');
           // detail.hasRelay comes from getStats() after ICE failure:
           // false means no TURN relay candidate ever succeeded, so the
           // relay path is the likely culprit; true/null stay generic.
           showError(
             detail?.hasRelay === false
-              ? 'Could not connect — your network may be blocking the relay servers used for the call. Try a different network or disable VPN.'
+              ? 'Could not connect. Your network may block the relay servers for this call. Try a different network or disable your VPN.'
               : 'Could not connect to the other person. This can happen on restrictive networks.'
           );
           break;
@@ -434,7 +520,7 @@ async function startSession(roomWatcher) {
     },
     onError(err) {
       console.error('WebRTC error:', err);
-      showError('Connection error — check your network and rejoin the room.');
+      showError('Connection error. Check your network and rejoin the room.');
     }
   };
 
@@ -474,33 +560,39 @@ async function startSession(roomWatcher) {
     const isGuestReady = Boolean(guestReady);
     const bothReady = isHostReady && isGuestReady;
 
-    // Sync button with our current database state
+    // Readiness is signaled on the participant rows (presence dot, ready
+    // check); this text is the short complement for screen readers.
     iAmReady = role === 'host' ? isHostReady : isGuestReady;
     readyBtn.textContent = iAmReady ? 'Un-ready' : 'Ready';
     readyBtn.classList.toggle('ready-active', iAmReady);
 
     if (role === 'host') {
+      // The shutter stays visible and shows its disabled state until both
+      // sides are ready, camera-app style.
+      startBtn.classList.remove('hidden');
+      startBtn.disabled = !bothReady;
+      startBtn.title = bothReady ? 'Start the countdown' : 'Both sides must be ready first';
       if (bothReady) {
-        readyStatusEl.textContent = 'Both ready! Click Start to begin countdown.';
+        readyStatusEl.textContent = 'Both ready. Press the shutter.';
       } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'Guest is ready — tap Ready when you are in position';
+        readyStatusEl.textContent = 'Guest is ready. Tap Ready to join in.';
       } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'You are ready — waiting for guest to be ready…';
+        readyStatusEl.textContent = 'You are ready. Waiting for the guest.';
       } else {
-        readyStatusEl.textContent = 'Tap Ready when you are in position';
+        readyStatusEl.textContent = 'Tap Ready when set.';
       }
-      startBtn.classList.toggle('hidden', !bothReady);
     } else {
-      if (bothReady) {
-        readyStatusEl.textContent = 'Both ready — waiting for host to start countdown…';
-      } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'Host is ready — tap Ready when you are in position';
-      } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'You are ready — waiting for host to be ready…';
-      } else {
-        readyStatusEl.textContent = 'Tap Ready when you are in position';
-      }
+      // Guests never start the countdown, so they get no shutter.
       startBtn.classList.add('hidden');
+      if (bothReady) {
+        readyStatusEl.textContent = 'Both ready. The host starts the countdown.';
+      } else if (isHostReady && !isGuestReady) {
+        readyStatusEl.textContent = 'Host is ready. Tap Ready to join in.';
+      } else if (isGuestReady && !isHostReady) {
+        readyStatusEl.textContent = 'You are ready. Waiting for the host.';
+      } else {
+        readyStatusEl.textContent = 'Tap Ready when set.';
+      }
     }
   }
 
@@ -609,6 +701,7 @@ async function startSession(roomWatcher) {
     .subscribe();
 
   readyBtn.addEventListener('click', async () => {
+    voice.resume();
     if (slots[role].isClose) return; // Prevent readying if too close
     const nextState = !iAmReady;
     const field = role === 'host' ? 'ready_host' : 'ready_guest';
@@ -621,10 +714,12 @@ async function startSession(roomWatcher) {
   // Wire up roomWatcher to also handle ready state
   roomWatcher.setOnRoomUpdate((room) => {
     updateReadyUI(room.ready_host, room.ready_guest);
+    renderParticipants(room);
   });
 
   // ---- Start countdown (host only) --------------------------------------
   startBtn.addEventListener('click', async () => {
+    voice.resume();
     if (role !== 'host') return;
     startBtn.disabled = true;
     const passcode = sessionStorage.getItem('photobooth:passcode');
@@ -633,7 +728,7 @@ async function startSession(roomWatcher) {
       const res = await fetch('/api/room/start-capture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId, passcode, hostToken })
+        body: JSON.stringify({ roomId, passcode, hostToken, fp: getBrowserId() })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to start capture');
@@ -992,7 +1087,7 @@ async function startSession(roomWatcher) {
       if (staticSlots.length > 0) {
         recapNoteEl.textContent =
           staticSlots.length === selectedIndices.length
-            ? 'No countdown recordings were captured — this recap uses your still photos.'
+            ? 'No countdown recordings were captured. This recap uses your still photos.'
             : `Slot${staticSlots.length > 1 ? 's' : ''} ${staticSlots
                 .map((s) => s + 1)
                 .join(', ')} had no recording, so still photos were used there.`;
@@ -1152,6 +1247,7 @@ async function startSession(roomWatcher) {
       const landmarks = detectFace(faceLandmarker, slot.video, performance.now());
       if (landmarks) {
         slot.lastLandmarks = landmarks;
+        slot.lastLandmarksAt = performance.now();
       }
       slot.lastFaceAt = performance.now();
     } catch {
@@ -1164,6 +1260,16 @@ async function startSession(roomWatcher) {
     for (const slot of [slots.host, slots.guest]) {
       const video = slot.video;
       if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
+      if (!isLandmarksFresh(slot.lastLandmarksAt)) {
+        // Face lock lost (profile turn, look-away, occlusion): drop the
+        // stale pose so the filter hides instead of freezing mid-face,
+        // and restart smoothing so re-acquire snaps instead of swooping
+        // across the screen from the old position.
+        if (slot.lastLandmarks) {
+          slot.lastLandmarks = null;
+          resetSmoothing(slot.key);
+        }
+      }
       entries.push({
         key: slot.key,
         source: video,
@@ -1178,9 +1284,20 @@ async function startSession(roomWatcher) {
 
   // The render loop always runs at display rate on every device: drawing
   // is cheap, and capping it is itself visible choppiness.
-  function frame() {
+  let lastVoiceTick = 0;
+  function voiceTick(now) {
+    if (now - lastVoiceTick < 150) return;
+    lastVoiceTick = now;
+    voice.resume();
+    for (const key of ['host', 'guest']) {
+      const row = partRows[key];
+      if (row) row.li.classList.toggle('speaking', voice.speaking(key, now));
+    }
+  }
+  function frame(now) {
     trySegment();
     tryDetectFaces();
+    voiceTick(now || performance.now());
     try {
       compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {
         const filterId = entry.key === role ? currentFilterId : remoteFilterId;

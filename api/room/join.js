@@ -1,6 +1,6 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { generateToken, isExpired, verifyPasscode } from '../_lib/util.js';
+import { generateToken, isExpired, sanitizeBrowserId, verifyPasscode } from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,13 +8,18 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const { roomId, passcode } = req.body ?? {};
+  const { roomId, passcode, fp } = req.body ?? {};
   if (typeof roomId !== 'string' || !/^[A-Z2-9]{4,12}$/.test(roomId)) {
     return res.status(400).json({ error: 'Invalid room code.' });
   }
 
-  // Count attempts per IP + room so one passcode can't be brute-forced.
-  const limit = await rateLimit('room/join', `${getClientIp(req)}:${roomId}`);
+  // Count attempts per IP + room + browser so one passcode can't be
+  // brute-forced; missing/malformed browser IDs fall back to IP + room.
+  const browserId = sanitizeBrowserId(fp);
+  const clientKey = browserId
+    ? `${getClientIp(req)}:${roomId}:${browserId}`
+    : `${getClientIp(req)}:${roomId}`;
+  const limit = await rateLimit('room/join', clientKey);
   if (!limit.ok) {
     return res.status(limit.status).json({ error: limit.error });
   }

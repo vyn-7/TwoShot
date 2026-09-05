@@ -1,5 +1,10 @@
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
+// Credentials are read lazily (not at module load) so tests can set env
+// vars before importing, and serverless instances always see current values.
+function upstashConfig() {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  return url && token ? { url, token } : null;
+}
 
 export const RATE_LIMITS = {
   'room/create': { limit: 5, windowSec: 60 * 60 },
@@ -9,7 +14,7 @@ export const RATE_LIMITS = {
 };
 
 function configured() {
-  return Boolean(UPSTASH_URL && UPSTASH_TOKEN);
+  return Boolean(upstashConfig());
 }
 
 export function getClientIp(req) {
@@ -35,11 +40,12 @@ export async function rateLimit(bucket, identifier) {
   if (!limit) return { ok: true };
 
   const key = `rl:${bucket}:${identifier}`;
+  const cfg = upstashConfig();
   try {
-    const res = await fetch(`${UPSTASH_URL}/pipeline`, {
+    const res = await fetch(`${cfg.url}/pipeline`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${UPSTASH_TOKEN}`,
+        Authorization: `Bearer ${cfg.token}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify([

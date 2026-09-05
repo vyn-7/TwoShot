@@ -61,6 +61,16 @@ export function verifyToken(provided, stored) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Per-browser rate-limit identity (Phase 10). The browser mints a random
+// ID (see src/browser-id.js) and sends it as `fp`. It carries no device
+// signal, so validation is just a shape check — malformed values fall back
+// to IP-only keys rather than failing the request.
+export function sanitizeBrowserId(fp) {
+  if (typeof fp !== 'string') return null;
+  const v = fp.trim();
+  return /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : null;
+}
+
 export function roomExpiry(now = Date.now()) {
   return now + ROOM_TTL_MS;
 }

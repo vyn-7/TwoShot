@@ -1,11 +1,15 @@
 import './style.css';
+import { getBrowserId } from './browser-id.js';
+import { ICONS } from './icons.js';
 
 // Theme toggle (mirrors room.js; the inline head script applies the stored
 // theme before first paint, this only handles the button).
 const themeToggle = document.getElementById('theme-toggle');
 function renderThemeToggle() {
   if (!themeToggle) return;
-  themeToggle.textContent = document.documentElement.dataset.theme === 'light' ? 'Dark' : 'Light';
+  const light = document.documentElement.dataset.theme === 'light';
+  themeToggle.innerHTML = light ? ICONS.moon : ICONS.sun;
+  themeToggle.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
 }
 themeToggle?.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -58,7 +62,7 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
   setLoading(btn, true);
   showMessage('Creating room…');
   try {
-    const { roomId, hostToken } = await postJson('/api/room/create', { passcode });
+    const { roomId, hostToken } = await postJson('/api/room/create', { passcode, fp: getBrowserId() });
     sessionStorage.setItem('photobooth:passcode', passcode);
     // Proof of hosthood for /api/room/start-capture. Session-scoped by
     // design: a new tab means a new session, and the token never appears
@@ -79,7 +83,7 @@ document.getElementById('join-form').addEventListener('submit', async (e) => {
   setLoading(btn, true);
   showMessage('Joining room…');
   try {
-    const { guestToken } = await postJson('/api/room/join', { roomId, passcode });
+    const { guestToken } = await postJson('/api/room/join', { roomId, passcode, fp: getBrowserId() });
     sessionStorage.setItem('photobooth:passcode', passcode);
     if (guestToken) sessionStorage.setItem('photobooth:guestToken', guestToken);
     window.location.href = `/room.html?room=${encodeURIComponent(roomId)}&role=guest`;
