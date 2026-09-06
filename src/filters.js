@@ -8,48 +8,41 @@ export const FILTERS = [
   { id: 'none', label: 'None' },
   { id: 'glasses', label: 'Glasses' },
   { id: 'sunglasses', label: 'Sunglasses' },
+  { id: 'monocle', label: 'Monocle' },
   { id: 'tophat', label: 'Top Hat' },
+  { id: 'fedora', label: 'Fedora' },
   { id: 'crown', label: 'Crown' },
-  { id: 'bearhood', label: 'Bear Hood' },
-  { id: 'partyhat', label: 'Party Hat' },
-  { id: 'halo', label: 'Halo' },
-  { id: 'catears', label: 'Cat Ears' },
+  { id: 'flowercrown', label: 'Flower Crown' },
+  { id: 'bowtie', label: 'Bow Tie' },
   { id: 'mustache', label: 'Mustache' }
 ];
 
-let landmarkerInstance = null;
-let loadingPromise = null;
+let filesetPromise = null;
 
 export async function createFaceLandmarker() {
-  if (landmarkerInstance) return landmarkerInstance;
-  if (loadingPromise) return loadingPromise;
-
-  loadingPromise = (async () => {
-    const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-    landmarkerInstance = await FaceLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-      // Hold the face lock through turns and partial occlusion instead of
-      // dropping it at the first weak frame: detection may acquire below
-      // full confidence, and an established track persists below it.
-      // Presence stays strict so posters/background faces don't stick.
-      minFaceDetectionConfidence: 0.4,
-      minFacePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.4,
-      outputFaceBlendshapes: false,
-      outputFacialTransformationMatrixes: false
-    });
-    return landmarkerInstance;
-  })();
-
-  try {
-    return await loadingPromise;
-  } catch (err) {
-    landmarkerInstance = null;
-    loadingPromise = null;
-    throw err;
+  // One instance PER SLOT (callers create two): VIDEO mode keeps temporal
+  // tracking state between calls, so alternating two different faces
+  // through a single instance corrupts the track — the last-served stream
+  // wins and the other stops updating. The WASM/fileset setup is shared;
+  // only the GPU model instance is duplicated.
+  if (!filesetPromise) {
+    filesetPromise = FilesetResolver.forVisionTasks(WASM_CDN);
   }
+  const vision = await filesetPromise;
+  return FaceLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' },
+    runningMode: 'VIDEO',
+    numFaces: 1,
+    // Hold the face lock through turns and partial occlusion instead of
+    // dropping it at the first weak frame: detection may acquire below
+    // full confidence, and an established track persists below it.
+    // Presence stays strict so posters/background faces don't stick.
+    minFaceDetectionConfidence: 0.4,
+    minFacePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.4,
+    outputFaceBlendshapes: false,
+    outputFacialTransformationMatrixes: false
+  });
 }
 
 export function detectFace(landmarker, video, timestamp) {
@@ -63,11 +56,12 @@ export function detectFace(landmarker, video, timestamp) {
   }
 }
 
-const NOSE_BRIDGE = 168;
 const LEFT_EYE_OUTER = 33;
+const LEFT_EYE_INNER = 133;
 const RIGHT_EYE_OUTER = 263;
 const FOREHEAD = 10;
 const NOSE_TIP = 2;
+const CHIN = 152;
 const LEFT_MOUTH = 61;
 const RIGHT_MOUTH = 291;
 const LEFT_EAR = 234;
@@ -109,40 +103,51 @@ export function smoothLandmarks(landmarks, slotKey) {
     smoothHistory.set(key, landmarks.map((l) => ({ ...l })));
     return landmarks;
   }
+  // Smooth in place into the stored history: identical values to building
+  // a fresh array, without ~500 short-lived objects per detection.
   const alpha = 0.5;
-  const result = landmarks.map((l, i) => ({
-    x: lerp(prev[i].x, l.x, alpha),
-    y: lerp(prev[i].y, l.y, alpha),
-    z: lerp(prev[i].z, l.z, alpha)
-  }));
-  smoothHistory.set(key, result);
-  return result;
+  for (let i = 0; i < prev.length; i++) {
+    prev[i].x = lerp(prev[i].x, landmarks[i].x, alpha);
+    prev[i].y = lerp(prev[i].y, landmarks[i].y, alpha);
+    prev[i].z = lerp(prev[i].z, landmarks[i].z, alpha);
+  }
+  return prev;
 }
 
+// Thin metal frames, faint lens tint, small catchlights: reading glasses,
+// not a cartoon disguise. Lens optical centers sit exactly at the image
+// center so the anchor math lands them on the eyes.
 const GLASSES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80">
-  <g fill="none" stroke="#333" stroke-width="3.5" stroke-linecap="round">
-    <rect x="18" y="14" width="64" height="48" rx="10" fill="rgba(200,220,255,0.25)" stroke="#444"/>
-    <rect x="118" y="14" width="64" height="48" rx="10" fill="rgba(200,220,255,0.25)" stroke="#444"/>
-    <path d="M82 38 Q100 30 118 38" stroke="#444"/>
-    <path d="M18 38 Q4 36 0 34" stroke="#555"/>
-    <path d="M182 38 Q196 36 200 34" stroke="#555"/>
+  <g fill="none" stroke-linecap="round">
+    <rect x="24" y="18" width="64" height="44" rx="14" fill="rgba(170,190,215,0.10)" stroke="#26262b" stroke-width="3"/>
+    <rect x="112" y="18" width="64" height="44" rx="14" fill="rgba(170,190,215,0.10)" stroke="#26262b" stroke-width="3"/>
+    <path d="M88 36 Q100 29 112 36" stroke="#26262b" stroke-width="3"/>
+    <path d="M24 36 L8 31" stroke="#26262b" stroke-width="3"/>
+    <path d="M176 36 L192 31" stroke="#26262b" stroke-width="3"/>
+    <line x1="36" y1="54" x2="58" y2="26" stroke="rgba(255,255,255,0.20)" stroke-width="5"/>
+    <line x1="124" y1="54" x2="146" y2="26" stroke="rgba(255,255,255,0.20)" stroke-width="5"/>
+    <ellipse cx="90" cy="50" rx="3" ry="5" fill="rgba(210,210,210,0.4)" stroke="none"/>
+    <ellipse cx="110" cy="50" rx="3" ry="5" fill="rgba(210,210,210,0.4)" stroke="none"/>
   </g>
 </svg>`;
 
+// Wayfarer silhouette: dark gradient lenses with a single diagonal sheen.
 const SUNGLASSES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80">
   <defs>
-    <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(40,40,50,0.9)"/>
-      <stop offset="100%" stop-color="rgba(20,20,30,0.95)"/>
+    <linearGradient id="pblens" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#333945"/>
+      <stop offset="55%" stop-color="#1d2129"/>
+      <stop offset="100%" stop-color="#121419"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke="#222" stroke-width="3" stroke-linecap="round">
-    <rect x="14" y="12" width="70" height="48" rx="12" fill="url(#sg)"/>
-    <rect x="116" y="12" width="70" height="48" rx="12" fill="url(#sg)"/>
-    <path d="M84 36 Q100 28 116 36" stroke="#333"/>
-    <path d="M14 36 Q2 34 -2 30" stroke="#444"/>
-    <path d="M186 36 Q198 34 202 30" stroke="#444"/>
-    <line x1="22" y1="18" x2="72" y2="18" stroke="rgba(255,255,255,0.1)" stroke-width="1.5"/>
+  <g fill="none" stroke-linecap="round">
+    <rect x="22" y="16" width="66" height="46" rx="10" fill="url(#pblens)" stroke="#0f1013" stroke-width="3.5"/>
+    <rect x="112" y="16" width="66" height="46" rx="10" fill="url(#pblens)" stroke="#0f1013" stroke-width="3.5"/>
+    <polygon points="32,60 60,18 72,18 44,60" fill="rgba(255,255,255,0.10)" stroke="none"/>
+    <polygon points="122,60 150,18 162,18 134,60" fill="rgba(255,255,255,0.10)" stroke="none"/>
+    <path d="M88 34 Q100 27 112 34" stroke="#0f1013" stroke-width="3.5"/>
+    <path d="M22 34 L6 29" stroke="#0f1013" stroke-width="3.5"/>
+    <path d="M178 34 L194 29" stroke="#0f1013" stroke-width="3.5"/>
   </g>
 </svg>`;
 
@@ -166,51 +171,65 @@ const CROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="9
   </g>
 </svg>`;
 
-// A hood that frames the head: round bear ears on top, one continuous
-// hood band arching over the skull, open at the chin. No face covering.
-const BEARHOOD_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="175" viewBox="0 0 220 175">
-  <g stroke-linejoin="round">
-    <circle cx="52" cy="32" r="27" fill="#7a5c12" stroke="#5d460c" stroke-width="3"/>
-    <circle cx="52" cy="32" r="13" fill="#d9b36a"/>
-    <circle cx="168" cy="32" r="27" fill="#7a5c12" stroke="#5d460c" stroke-width="3"/>
-    <circle cx="168" cy="32" r="13" fill="#d9b36a"/>
-    <path d="M22 172 C22 62 58 28 110 28 C162 28 198 62 198 172 L166 172 C166 84 148 58 110 58 C72 58 54 84 54 172 Z"
-      fill="#a67c1a" stroke="#7a5c12" stroke-width="3"/>
-    <path d="M54 172 C54 84 72 58 110 58 C148 58 166 84 166 172"
-      fill="none" stroke="#c49a2a" stroke-width="4" opacity="0.7"/>
-  </g>
-</svg>`;
-
-const PARTYHAT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="140" height="120" viewBox="0 0 140 120">
+// Charcoal felt fedora: pinched crown, dark band, wide brim.
+const FEDORA_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120">
   <g>
-    <polygon points="70,5 120,100 20,100" fill="#e53935" stroke="#c62828" stroke-width="2"/>
-    <polygon points="70,5 95,60 45,60" fill="#ef5350" opacity="0.5"/>
-    <circle cx="70" cy="5" r="8" fill="#ffc107"/>
-    <line x1="35" y1="80" x2="105" y2="80" stroke="#ffc107" stroke-width="3"/>
-    <line x1="45" y1="60" x2="95" y2="60" stroke="#43a047" stroke-width="3"/>
-    <circle cx="55" cy="90" r="3" fill="#43a047"/>
-    <circle cx="85" cy="90" r="3" fill="#1e88e5"/>
+    <ellipse cx="100" cy="98" rx="88" ry="15" fill="#201c18" stroke="#131009" stroke-width="2"/>
+    <ellipse cx="100" cy="94" rx="70" ry="10" fill="#2e2924" opacity="0.85"/>
+    <path d="M58 94 L64 36 Q65 27 74 27 L126 27 Q135 27 136 36 L142 94 Z" fill="#26221e" stroke="#171310" stroke-width="2"/>
+    <path d="M88 27 Q100 42 112 27 Q106 31 100 31 Q94 31 88 27Z" fill="#1b1815"/>
+    <ellipse cx="100" cy="28" rx="37" ry="7" fill="#332d27"/>
+    <rect x="60" y="74" width="80" height="14" fill="#100d0a"/>
+    <rect x="94" y="75" width="12" height="12" fill="none" stroke="#8a6d2a" stroke-width="2"/>
+    <path d="M70 40 L66 88" stroke="rgba(255,255,255,0.10)" stroke-width="4" stroke-linecap="round"/>
   </g>
 </svg>`;
 
-const HALO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40">
-  <defs>
-    <filter id="hg" x="-20%" y="-50%" width="140%" height="200%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>
-  <ellipse cx="80" cy="22" rx="65" ry="14" fill="none" stroke="#ffd54f" stroke-width="5" filter="url(#hg)" opacity="0.9"/>
-  <ellipse cx="80" cy="22" rx="65" ry="14" fill="none" stroke="#fff9c4" stroke-width="2" opacity="0.6"/>
+// A worn circlet of small blossoms and leaves in dusty, muted tones.
+const FLOWERCROWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="90" viewBox="0 0 220 90">
+  <g>
+    <path d="M15 78 Q110 18 205 78" fill="none" stroke="#4a5a3c" stroke-width="6" stroke-linecap="round"/>
+    <g>
+      <circle cx="42" cy="62" r="6" fill="#c98a8a"/><circle cx="42" cy="62" r="2.2" fill="#7a4a2a"/>
+      <circle cx="70" cy="46" r="7" fill="#e3d3bd"/><circle cx="70" cy="46" r="2.4" fill="#8a6d2a"/>
+      <circle cx="100" cy="37" r="7.5" fill="#a87b9a"/><circle cx="100" cy="37" r="2.6" fill="#5c3a4a"/>
+      <circle cx="130" cy="38" r="7" fill="#d9b36a"/><circle cx="130" cy="38" r="2.4" fill="#7a5c2a"/>
+      <circle cx="158" cy="48" r="6.5" fill="#c98a8a"/><circle cx="158" cy="48" r="2.2" fill="#7a4a2a"/>
+      <circle cx="183" cy="63" r="6" fill="#e3d3bd"/><circle cx="183" cy="63" r="2.2" fill="#8a6d2a"/>
+      <ellipse cx="56" cy="56" rx="7" ry="3.5" fill="#5a6b44" transform="rotate(-30 56 56)"/>
+      <ellipse cx="85" cy="42" rx="7" ry="3.5" fill="#4a5a3c" transform="rotate(20 85 42)"/>
+      <ellipse cx="115" cy="36" rx="7" ry="3.5" fill="#5a6b44" transform="rotate(-15 115 36)"/>
+      <ellipse cx="144" cy="43" rx="7" ry="3.5" fill="#4a5a3c" transform="rotate(25 144 43)"/>
+      <ellipse cx="170" cy="56" rx="7" ry="3.5" fill="#5a6b44" transform="rotate(-25 170 56)"/>
+    </g>
+  </g>
 </svg>`;
 
-// Wide-based triangles with rounded joins and a visible pink inner ear.
-const CATEARS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="110" viewBox="0 0 200 110">
-  <g stroke-linejoin="round">
-    <path d="M26 106 L46 14 L94 80 Z" fill="#3f3a35" stroke="#241f1b" stroke-width="3"/>
-    <path d="M42 88 L50 33 L78 71 Z" fill="#f48fb1"/>
-    <path d="M174 106 L154 14 L106 80 Z" fill="#3f3a35" stroke="#241f1b" stroke-width="3"/>
-    <path d="M158 88 L150 33 L122 71 Z" fill="#f48fb1"/>
+// Silk bow tie in deep navy with folded wings and a center knot.
+const BOWTIE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="70" viewBox="0 0 160 70">
+  <defs>
+    <linearGradient id="bowg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c3d55"/>
+      <stop offset="100%" stop-color="#141d2b"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#0c1219" stroke-width="2" stroke-linejoin="round">
+    <path d="M78 35 L20 12 Q11 9 13 20 L15 50 Q16 60 25 58 L78 35Z" fill="url(#bowg)"/>
+    <path d="M82 35 L140 12 Q149 9 147 20 L145 50 Q144 60 135 58 L82 35Z" fill="url(#bowg)"/>
+    <path d="M70 30 L28 20 M70 40 L28 50 M90 30 L132 20 M90 40 L132 50" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+    <rect x="68" y="24" width="24" height="22" rx="5" fill="#1a2433"/>
+    <line x1="74" y1="26" x2="74" y2="44" stroke="rgba(255,255,255,0.15)" stroke-width="2"/>
+  </g>
+</svg>`;
+
+// A single gold-rimmed lens with a faint tint and crescent catchlight.
+const MONOCLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <g>
+    <circle cx="50" cy="50" r="32" fill="rgba(200,215,230,0.08)" stroke="#8a6d2a" stroke-width="4"/>
+    <circle cx="50" cy="50" r="32" fill="none" stroke="rgba(255,240,200,0.35)" stroke-width="1.5" stroke-dasharray="40 162" transform="rotate(-50 50 50)"/>
+    <path d="M30 38 Q38 28 50 26" stroke="rgba(255,255,255,0.30)" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <rect x="46" y="8" width="8" height="12" fill="#8a6d2a"/>
+    <circle cx="50" cy="7" r="4" fill="none" stroke="#8a6d2a" stroke-width="2.5"/>
   </g>
 </svg>`;
 
@@ -223,14 +242,18 @@ const MUSTACHE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height
 const FILTER_SVGS = {
   glasses: GLASSES_SVG,
   sunglasses: SUNGLASSES_SVG,
+  monocle: MONOCLE_SVG,
   tophat: TOPHAT_SVG,
+  fedora: FEDORA_SVG,
   crown: CROWN_SVG,
-  bearhood: BEARHOOD_SVG,
-  partyhat: PARTYHAT_SVG,
-  halo: HALO_SVG,
-  catears: CATEARS_SVG,
+  flowercrown: FLOWERCROWN_SVG,
+  bowtie: BOWTIE_SVG,
   mustache: MUSTACHE_SVG
 };
+
+// Every filter id offered in the picker must resolve to artwork. Exported
+// for tests and the asset preview page.
+export const FILTER_ART = FILTER_SVGS;
 
 const imageCache = new Map();
 
@@ -255,88 +278,84 @@ export function drawFilter(ctx, landmarks, filterId, canvasW, canvasH, cover, sl
 
   ctx.save();
 
-  if (filterId === 'glasses' || filterId === 'sunglasses') {
+  // Eyewear anchors on the eye line itself (outer eye corners), not the
+  // nose bridge: lens optical centers are drawn at the artwork center, so
+  // they land on the eyes instead of floating above them.
+  const EYEWEAR = { glasses: 1.5, sunglasses: 1.6 };
+  // Headwear sits at different heights: crowns float high, fedoras sit on
+  // the head, flower circlets ride the hairline.
+  const HEADWEAR = {
+    tophat: { scale: 1.3, lift: 0.35 },
+    crown: { scale: 1.3, lift: 0.35 },
+    fedora: { scale: 1.25, lift: 0.2 },
+    flowercrown: { scale: 1.1, lift: 0.45 }
+  };
+
+  if (filterId in EYEWEAR) {
     const leftEye = lm[LEFT_EYE_OUTER];
     const rightEye = lm[RIGHT_EYE_OUTER];
-    const bridge = lm[NOSE_BRIDGE];
 
     const eyeWidth = dist(leftEye, rightEye) * Math.max(c.w, c.h);
-    // The artwork spans well past the lenses (arms included), so a modest
-    // multiple of the outer-eye distance already covers the eyes.
-    const imgW = eyeWidth * 1.6;
+    const imgW = eyeWidth * EYEWEAR[filterId];
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
     const ang = angle(leftEye, rightEye);
-    const cx = c.x + bridge.x * c.w;
-    const cy = c.y + bridge.y * c.h - imgH * 0.05;
+    const cx = c.x + ((leftEye.x + rightEye.x) / 2) * c.w;
+    const cy = c.y + ((leftEye.y + rightEye.y) / 2) * c.h + imgH * 0.03;
 
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
 
-  } else if (filterId === 'tophat' || filterId === 'crown' || filterId === 'partyhat') {
+  } else if (filterId in HEADWEAR) {
+    const { scale, lift } = HEADWEAR[filterId];
     const forehead = lm[FOREHEAD];
     const leftEar = lm[LEFT_EAR];
     const rightEar = lm[RIGHT_EAR];
 
     const faceWidth = dist(leftEar, rightEar) * Math.max(c.w, c.h);
-    const imgW = faceWidth * 1.3;
+    const imgW = faceWidth * scale;
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
     const cx = c.x + forehead.x * c.w;
-    const cy = c.y + forehead.y * c.h - imgH * 0.35;
+    const cy = c.y + forehead.y * c.h - imgH * lift;
 
     const ang = angle(leftEar, rightEar);
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
 
-  } else if (filterId === 'bearhood') {
-    const forehead = lm[FOREHEAD];
-    const leftEar = lm[LEFT_EAR];
-    const rightEar = lm[RIGHT_EAR];
+  } else if (filterId === 'monocle') {
+    // One gold-rimmed lens over a single eye.
+    const outer = lm[LEFT_EYE_OUTER];
+    const inner = lm[LEFT_EYE_INNER];
 
-    const faceWidth = dist(leftEar, rightEar) * Math.max(c.w, c.h);
-    const imgW = faceWidth * 1.8;
+    const eyeSize = dist(outer, inner) * Math.max(c.w, c.h);
+    const imgW = eyeSize * 2.6;
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
-    const cx = c.x + forehead.x * c.w;
-    const cy = c.y + forehead.y * c.h - imgH * 0.25;
+    const ang = angle(outer, inner);
+    const cx = c.x + ((outer.x + inner.x) / 2) * c.w;
+    const cy = c.y + ((outer.y + inner.y) / 2) * c.h;
 
-    const ang = angle(leftEar, rightEar);
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
 
-  } else if (filterId === 'halo') {
-    const forehead = lm[FOREHEAD];
-    const leftEar = lm[LEFT_EAR];
-    const rightEar = lm[RIGHT_EAR];
+  } else if (filterId === 'bowtie') {
+    // Below the chin, scaled to the mouth.
+    const chin = lm[CHIN];
+    const leftMouth = lm[LEFT_MOUTH];
+    const rightMouth = lm[RIGHT_MOUTH];
 
-    const faceWidth = dist(leftEar, rightEar) * Math.max(c.w, c.h);
-    const imgW = faceWidth * 1.2;
+    const mouthWidth = dist(leftMouth, rightMouth) * Math.max(c.w, c.h);
+    const imgW = mouthWidth * 2.4;
     const imgH = imgW * (img.naturalHeight / img.naturalWidth);
 
-    const cx = c.x + forehead.x * c.w;
-    // A halo floats clearly above the head, not grazing the forehead.
-    const cy = c.y + forehead.y * c.h - imgH * 1.15;
+    const ang = angle(leftMouth, rightMouth);
+    const cx = c.x + chin.x * c.w;
+    const cy = c.y + chin.y * c.h + imgH * 0.75;
 
-    ctx.translate(cx, cy);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
-
-  } else if (filterId === 'catears') {
-    const forehead = lm[FOREHEAD];
-    const leftEar = lm[LEFT_EAR];
-    const rightEar = lm[RIGHT_EAR];
-
-    const faceWidth = dist(leftEar, rightEar) * Math.max(c.w, c.h);
-    const imgW = faceWidth * 1.5;
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
-
-    const cx = c.x + forehead.x * c.w;
-    const cy = c.y + forehead.y * c.h - imgH * 0.3;
-
-    const ang = angle(leftEar, rightEar);
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);

@@ -9,6 +9,17 @@ export function isRecapSupported() {
   return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
+// Encoder budget shared with the recap smoothness goal (PROJECT_PLAN.md
+// Phase 8): the strip is recorded at half resolution and 30fps so the
+// pixels/sec stay inside what software encoders sustain. The
+// recap-budget test fails if these are raised past the ceiling.
+export const RECAP_FPS = 30;
+export const RECAP_SCALE = 0.5;
+export const RECAP_VIDEO_BPS = 8_000_000;
+// Hard ceiling, pixels per second into the recap encoder. The old
+// full-res 60fps path fed ~110M and visibly dropped frames.
+export const RECAP_MAX_PX_PER_SEC = 30_000_000;
+
 function pickRecapMimeType() {
   const candidates = [
     'video/webm;codecs=vp9',
@@ -83,10 +94,15 @@ function drawCoverInto(ctx, source, cell) {
  * @param {Blob[]} options.frames - All captured stills (flat array)
  * @param {Array<Blob|null>} options.clips - Countdown clip per captured frame
  *   index. Missing/failed recordings are null and fall back to the still.
+ * @param {number[]} [options.clipDurations] - Measured wall-clock ms per
+ *   clip, parallel to clips. The recap holds each slot for its full
+ *   recorded length off these numbers instead of trusting video.ended.
  * @param {number[]} options.selectedIndices - Capture indices in selection order
  * @param {string} [options.themeId='white'] Strip theme
  * @param {string} [options.caption=''] Strip caption
  * @param {string} [options.layoutType='vertical'] 'vertical' | 'grid'
+ * @param {number} [options.slotMs=10000] - Fallback slot length when a clip
+ *   has no measured duration (the 10s countdown each slot recorded).
  * @param {Function} [onProgress]
  * @returns {Promise<{blob: Blob, staticSlots: number[]}>} The video plus the
  *   0-based selection positions that fell back to stills (empty when every
@@ -95,10 +111,12 @@ function drawCoverInto(ctx, source, cell) {
 export async function generateRecapVideo({
   frames = [],
   clips = [],
+  clipDurations = [],
   selectedIndices = [],
   themeId = 'white',
   caption = '',
-  layoutType = 'vertical'
+  layoutType = 'vertical',
+  slotMs = 10000
 }, onProgress) {
   if (!isRecapSupported()) {
     throw new Error('Video recording is not supported in this browser.');
@@ -146,13 +164,21 @@ export async function generateRecapVideo({
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = geometry.canvasW;
-  canvas.height = geometry.canvasH;
+  // Record at half strip resolution: a full 880x2090 canvas at 60fps
+  // starves software encoders, which silently drop frames — the choppy
+  // recaps. Half-res 30fps is a quarter of the pixels per second and still
+  // crisp for a keepsake clip. Dimensions stay even for VP9.
+  const half = (n) => Math.max(2, Math.floor((n * RECAP_SCALE) / 2) * 2);
+  const frameW = geometry.canvasW;
+  const frameH = geometry.canvasH;
+  canvas.width = half(frameW);
+  canvas.height = half(frameH);
   const ctx = canvas.getContext('2d');
+  ctx.scale(canvas.width / frameW, canvas.height / frameH);
 
   function drawFrame() {
     ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, frameW, frameH);
     for (let pos = 0; pos < count; pos++) {
       const cell = geometry.cells[pos];
       ctx.fillStyle = theme.border;
@@ -168,19 +194,20 @@ export async function generateRecapVideo({
     ctx.font = geometry.footerFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2);
+    ctx.fillText(footerText, frameW / 2, frameH - geometry.footerH / 2);
   }
 
-  // 60fps capture with an explicit bitrate: a tall 880x2090 strip starves
-  // the encoder default, which drops frames and reads as low fps. 12 Mbps
-  // VP9 holds the full strip at display rate.
-  const stream = canvas.captureStream(60);
+  // 30fps capture at a bitrate the encoder can actually sustain: the old
+  // full-res 60fps / 12 Mbps setting asked software encoders for ~110M
+  // pixels a second, which is exactly the dropped-frame choppiness users
+  // saw. 8 Mbps holds the half-res strip with headroom.
+  const stream = canvas.captureStream(RECAP_FPS);
   const mimeType = pickRecapMimeType();
   const recorder = new MediaRecorder(
     stream,
     mimeType
-      ? { mimeType, videoBitsPerSecond: 12_000_000 }
-      : { videoBitsPerSecond: 12_000_000 }
+      ? { mimeType, videoBitsPerSecond: RECAP_VIDEO_BPS }
+      : { videoBitsPerSecond: RECAP_VIDEO_BPS }
   );
   const chunks = [];
   recorder.ondataavailable = (event) => {
@@ -194,12 +221,17 @@ export async function generateRecapVideo({
   });
 
   const allStatic = staticSlots.length === count;
-  const finiteDurations = slotVideos
-    .map((v) => (v && isFinite(v.duration) && v.duration > 0 ? v.duration : 0))
-    .filter((d) => d > 0);
-  const expectedMs = allStatic
-    ? 3000
-    : Math.max(...finiteDurations, 0) * 1000 || 8000;
+  // Runtime is driven by measured recording lengths, not video.ended:
+  // headless/odd WebM metadata reports Infinity duration or fires ended
+  // early, which used to cut the recap to seconds. Each slot holds for its
+  // own clip length (or the countdown length when unmeasured); the strip
+  // runs as long as its longest slot plus a breathing tail.
+  const slotTargets = order.map((idx) => {
+    const measured = clipDurations[idx];
+    return Number.isFinite(measured) && measured > 500 ? measured : slotMs;
+  });
+  const targetMs = Math.max(slotMs, ...slotTargets);
+  const expectedMs = targetMs;
 
   recorder.start(250);
   const startAt = performance.now();
@@ -219,20 +251,18 @@ export async function generateRecapVideo({
         })
     );
 
-    // Record until every clip has played through (ended videos hold their
-    // last frame), plus a short tail so the strip breathes before the cut.
-    // Driven by real playback state — never by assumed clip lengths.
-    const HARD_CAP_MS = 45000;
-    const minHold = allStatic ? expectedMs : 800;
+    // Record until the longest slot has played its full measured length,
+    // plus a short tail so the strip breathes before the cut. Ended videos
+    // simply hold their last frame via drawFrame — the clock decides.
+    const HARD_CAP_MS = targetMs + 15000;
     const tailMs = allStatic ? 0 : 600;
     for (;;) {
       const elapsed = performance.now() - startAt;
       drawFrame();
       onProgress?.(Math.min(99, Math.round((elapsed / expectedMs) * 100)));
 
-      const videosDone = slotVideos.every((video) => !video || video.ended);
       if (elapsed > HARD_CAP_MS) break;
-      if (videosDone && elapsed >= minHold + tailMs) break;
+      if (elapsed >= targetMs + tailMs) break;
       await new Promise((r) => requestAnimationFrame(r));
     }
 

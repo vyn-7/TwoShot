@@ -137,7 +137,9 @@ export async function renderPhotoStrip({
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Photos
+  // Photos — cover-fit into each cell, the way the recap draws them. A
+  // plain stretch would warp 16:9 captures in non-16:9 cells (the 2x2
+  // grid), and the strip and recap would disagree with each other.
   for (let i = 0; i < count; i++) {
     const cell = geometry.cells[i];
 
@@ -145,7 +147,13 @@ export async function renderPhotoStrip({
     ctx.fillStyle = theme.border;
     ctx.fillRect(cell.x - 2, cell.y - 2, cell.w + 4, cell.h + 4);
 
-    ctx.drawImage(validImages[i], cell.x, cell.y, cell.w, cell.h);
+    const img = validImages[i];
+    const sw = img.naturalWidth || img.width || cell.w;
+    const sh = img.naturalHeight || img.height || cell.h;
+    const scale = Math.max(cell.w / sw, cell.h / sh);
+    const dw = sw * scale;
+    const dh = sh * scale;
+    ctx.drawImage(img, cell.x + (cell.w - dw) / 2, cell.y + (cell.h - dh) / 2, dw, dh);
   }
 
   // Footer branding

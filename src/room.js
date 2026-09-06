@@ -26,7 +26,7 @@ import {
 } from './photostrip.js';
 import { generateRecapVideo, isRecapSupported } from './recap.js';
 import { startSlotRecorder } from './slotrecorder.js';
-import { createFaceLandmarker, detectFace, drawFilter, FILTERS, isLandmarksFresh, resetSmoothing } from './filters.js';
+import { createFaceLandmarker, detectFace, drawFilter, FILTERS } from './filters.js';
 import { getBrowserId } from './browser-id.js';
 import { ICONS } from './icons.js';
 import { VoiceMeter } from './voice.js';
@@ -105,6 +105,8 @@ const flashOverlay = document.getElementById('flash-overlay');
 
 // Review UI elements
 const reviewArea = document.getElementById('review-area');
+const selectionPhaseEl = document.getElementById('selection-phase');
+const roomShellEl = document.querySelector('.room-shell');
 const burstGridEl = document.getElementById('burst-grid');
 const selectionCounterEl = document.getElementById('selection-counter');
 const confirmSelectionBtn = document.getElementById('confirm-selection-btn');
@@ -125,6 +127,7 @@ function showError(message) {
   stageArea.classList.add('hidden');
   reviewArea.classList.add('hidden');
   controlsEl.classList.add('hidden');
+  document.querySelector('.room-shell')?.classList.add('hidden');
   document.getElementById('side-left')?.classList.add('hidden');
   document.getElementById('side-right')?.classList.add('hidden');
   errorMessageEl.textContent = message;
@@ -152,9 +155,14 @@ if (!isSupabaseConfigured()) {
 function watchRoomRow() {
   let currentBackground = DEFAULT_BACKGROUND;
   let onRoomUpdate = null;
+  // The initial refresh often resolves before startSession finishes loading
+  // the camera and registers its handler — without this replay the guest
+  // would miss the host's pre-join ready state until the next row update.
+  let lastRoom = null;
 
   async function applyRoom(room) {
     if (!room) return;
+    lastRoom = room;
     const minsLeft = Math.max(0, Math.round((new Date(room.expires_at) - Date.now()) / 60000));
     sessionMetaEl.innerHTML = `${ICONS.clock}<span>Expires in about ${minsLeft} min</span>`;
 
@@ -191,7 +199,10 @@ function watchRoomRow() {
   refresh();
 
   return {
-    setOnRoomUpdate(fn) { onRoomUpdate = fn; }
+    setOnRoomUpdate(fn) {
+      onRoomUpdate = fn;
+      if (lastRoom) fn(lastRoom);
+    }
   };
 }
 
@@ -287,16 +298,25 @@ async function startSession(roomWatcher) {
     statusEl.textContent = 'Background removal unavailable. Using raw camera.';
   }
 
-  // Load face landmarker for AR filters (non-blocking)
-  let faceLandmarker;
+  // Load face landmarkers for AR filters (non-blocking) — one instance per
+  // slot, created in parallel. A single shared instance cannot track two
+  // different faces: VIDEO mode keeps temporal state between calls, so
+  // alternating streams corrupts the track and only the last-served face
+  // keeps updating.
+  let faceLandmarkers = null;
   try {
-    faceLandmarker = await createFaceLandmarker();
+    const [hostLandmarker, guestLandmarker] = await Promise.all([
+      createFaceLandmarker(),
+      createFaceLandmarker()
+    ]);
+    faceLandmarkers = { host: hostLandmarker, guest: guestLandmarker };
   } catch (err) {
     console.warn('Face landmarker unavailable, AR filters disabled:', err);
-    faceLandmarker = null;
+    faceLandmarkers = null;
   }
 
   hideError();
+  roomShellEl?.classList.remove('hidden');
   stageArea.classList.remove('hidden');
   controlsEl.classList.remove('hidden');
   document.getElementById('side-left')?.classList.remove('hidden');
@@ -366,6 +386,30 @@ async function startSession(roomWatcher) {
     dataChannelManager?.sendJson({ type: 'mic', on: micEnabled });
   }
 
+  function knownFilterId(id) {
+    return FILTERS.some((f) => f.id === id) ? id : 'none';
+  }
+
+  // Peer-sent photo indices are untrusted: coerce to a small list of sane
+  // integers so a hostile client can't smuggle junk into the strip flow.
+  function sanitizeIndices(indices, fallback = []) {
+    if (!Array.isArray(indices)) return fallback;
+    return indices
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < 1024)
+      .slice(0, 4);
+  }
+
+  // Full ephemeral state (filter + mic) for late joiners: sent on channel
+  // open and as the reply to a peer's hello. Fire-and-forget picks made
+  // before the other side connected are re-converged here.
+  function sendPeerState() {
+    dataChannelManager?.sendJson({
+      type: 'state-sync',
+      filterId: currentFilterId,
+      micOn: hasLiveMic(localStream) ? micEnabled : false
+    });
+  }
+
   function ensureParticipantRows() {
     if (partRows.host) return;
     for (const key of ['host', 'guest']) {
@@ -433,6 +477,9 @@ async function startSession(roomWatcher) {
   // Countdown clip per captured frame index — parallel to capturedFrames,
   // recorded locally from each side's own canvas, never uploaded or sent.
   let countdownClips = [];
+  // Measured wall-clock length per clip, parallel to countdownClips. The
+  // recap holds each slot for its full recorded length off these numbers.
+  let clipDurations = [];
   let totalShots = 4;
 
   const remoteCallbacks = {
@@ -450,12 +497,27 @@ async function startSession(roomWatcher) {
       dataChannelManager = dcm;
       broadcastMicState();
     },
+    // The channel just opened: announce ourselves so the peer sends its
+    // current filter/mic state back. Either side joining late (or picking
+    // a filter before the other side connects) converges on both ends.
+    onDataReady() {
+      dataChannelManager?.sendJson({ type: 'hello' });
+      sendPeerState();
+    },
     onDataMessage(msg) {
-      if (msg.type === 'selection') {
-        selectedIndices = msg.indices || [];
+      if (!msg || typeof msg.type !== 'string') return;
+      if (msg.type === 'hello') {
+        // A late joiner (or a reopened channel) asks for current state.
+        sendPeerState();
+      } else if (msg.type === 'state-sync') {
+        remoteFilterId = knownFilterId(msg.filterId);
+        remoteMicOn = msg.micOn !== false;
+        renderParticipants();
+      } else if (msg.type === 'selection') {
+        selectedIndices = sanitizeIndices(msg.indices);
         updateBurstSelection();
       } else if (msg.type === 'confirm') {
-        selectedIndices = msg.indices || selectedIndices;
+        selectedIndices = sanitizeIndices(msg.indices, selectedIndices);
         updateBurstSelection();
         confirmSelection();
       } else if (msg.type === 'theme') {
@@ -463,14 +525,18 @@ async function startSession(roomWatcher) {
         renderThemePicker();
         if (selectionConfirmed) scheduleStripPreview();
       } else if (msg.type === 'caption') {
-        currentCaption = msg.caption || '';
+        // maxlength only constrains typing; the peer's value is truncated
+        // explicitly so a hostile client can't stuff a novel into the strip.
+        currentCaption = String(msg.caption || '').slice(0, 40);
         stripCaptionInput.value = currentCaption;
         if (selectionConfirmed) scheduleStripPreview();
       } else if (msg.type === 'frames-ready') {
-        totalShots = msg.totalShots || 4;
+        if (Number.isFinite(msg.totalShots)) {
+          totalShots = Math.min(16, Math.max(1, Math.floor(msg.totalShots)));
+        }
         buildBurstGrid();
       } else if (msg.type === 'filter') {
-        remoteFilterId = msg.filterId || 'none';
+        remoteFilterId = knownFilterId(msg.filterId);
       } else if (msg.type === 'mic') {
         remoteMicOn = msg.on !== false;
         renderParticipants();
@@ -761,6 +827,7 @@ async function startSession(roomWatcher) {
 
     capturedFrames = [];
     countdownClips = [];
+    clipDurations = [];
     totalShots = selectedLayout.shots + 2;
 
     for (let shotIndex = 0; shotIndex < totalShots; shotIndex++) {
@@ -825,15 +892,19 @@ async function startSession(roomWatcher) {
       shutterBusy = true;
       let blob = null;
       let clip = null;
+      let clipMs = 0;
       try {
         const blobPromise = new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
-        clip = await clipPromise;
+        const rec = await clipPromise;
+        clip = rec?.blob ?? null;
+        clipMs = rec?.durationMs ?? 0;
         blob = await blobPromise;
       } finally {
         shutterBusy = false;
       }
       capturedFrames.push(blob);
       countdownClips.push(clip);
+      clipDurations.push(clipMs);
 
       setTimeout(() => {
         flashOverlay.classList.remove('flash-active');
@@ -885,13 +956,17 @@ async function startSession(roomWatcher) {
   const burstWaitingEl = document.getElementById('burst-waiting');
 
   function showReviewScreen() {
+    // The capture workspace (stage + side rails) leaves the page entirely:
+    // review is its own screen, not a section below the fold.
     stageArea.classList.add('hidden');
     controlsEl.classList.add('hidden');
+    roomShellEl?.classList.add('hidden');
     reviewArea.classList.remove('hidden');
 
     // Phase 1: show burst grid for selection. The guest has no frames yet
     // at this point — they arrive over the data channel — so say so
     // instead of showing an empty grid.
+    selectionPhaseEl.classList.remove('hidden');
     stripCustomizationEl.classList.add('hidden');
     confirmSelectionBtn.classList.remove('hidden');
     const waiting = capturedFrames.filter(Boolean).length === 0;
@@ -967,11 +1042,22 @@ async function startSession(roomWatcher) {
     selectionConfirmed = true;
     framesReady = true;
     confirmSelectionBtn.disabled = true;
+    // Phase 2 replaces Phase 1: the customization screen stands alone, and
+    // "Back to photos" returns without losing the current selection.
+    selectionPhaseEl.classList.add('hidden');
     stripCustomizationEl.classList.remove('hidden');
     confirmSelectionBtn.classList.add('hidden');
     renderThemePicker();
     scheduleStripPreview();
   }
+
+  document.getElementById('back-to-selection-btn')?.addEventListener('click', () => {
+    selectionConfirmed = false;
+    stripCustomizationEl.classList.add('hidden');
+    selectionPhaseEl.classList.remove('hidden');
+    confirmSelectionBtn.disabled = false;
+    updateBurstSelection();
+  });
 
   confirmSelectionBtn.addEventListener('click', () => {
     if (role === 'host' && dataChannelManager?.isOpen()) {
@@ -1075,6 +1161,7 @@ async function startSession(roomWatcher) {
       const { blob: videoBlob, staticSlots } = await generateRecapVideo({
         frames: capturedFrames,
         clips: countdownClips,
+        clipDurations,
         selectedIndices,
         themeId: currentThemeId,
         caption: currentCaption,
@@ -1107,7 +1194,11 @@ async function startSession(roomWatcher) {
     selectionConfirmed = false;
     selectedIndices = [];
     countdownClips = [];
+    clipDurations = [];
     reviewArea.classList.add('hidden');
+    // Restore the capture workspace and the review phase order for next time.
+    roomShellEl?.classList.remove('hidden');
+    selectionPhaseEl.classList.remove('hidden');
     stageArea.classList.remove('hidden');
     controlsEl.classList.remove('hidden');
     iAmReady = false;
@@ -1134,9 +1225,13 @@ async function startSession(roomWatcher) {
   retakeBtn.addEventListener('click', async () => {
     dataChannelManager?.sendJson({ type: 'retake' });
     const field = role === 'host' ? 'ready_host' : 'ready_guest';
+    // Only the ready flag: capture_starts_at has no anon update grant, and
+    // including it makes RLS reject the whole write — leaving stale ready
+    // state behind. A past timestamp never refires the countdown, so
+    // leaving it is inert.
     await supabase
       .from('rooms')
-      .update({ [field]: false, capture_starts_at: null })
+      .update({ [field]: false })
       .eq('id', roomId);
     returnToStage();
   });
@@ -1165,7 +1260,12 @@ async function startSession(roomWatcher) {
     const cur = extracted.data;
     const alpha = computeBlendAlpha(prev, cur);
     if (alpha < 1) {
-      const blended = new Float32Array(cur.length);
+      // Reused per-slot blend buffer: identical values, no per-update
+      // allocation on the vision hot path.
+      if (!slot.blendBuf || slot.blendBuf.length !== cur.length) {
+        slot.blendBuf = new Float32Array(cur.length);
+      }
+      const blended = slot.blendBuf;
       for (let i = 0; i < blended.length; i++) {
         blended[i] = cur[i] * alpha + prev[i] * (1 - alpha);
       }
@@ -1209,11 +1309,18 @@ async function startSession(roomWatcher) {
           const extracted = extractPersonMask(result);
           if (extracted) {
             const smoothed = smoothMask(slot, extracted);
+            // Per-slot pixel buffer, reused across updates: the compositor
+            // uploads from it synchronously, and no other slot ever writes
+            // it, so reuse is safe here.
+            const pxLen = smoothed.width * smoothed.height * 4;
+            if (!slot.pixelsBuf || slot.pixelsBuf.length !== pxLen) {
+              slot.pixelsBuf = new Uint8ClampedArray(pxLen);
+            }
             slot.lastMask = {
               data: smoothed.data,
               width: smoothed.width,
               height: smoothed.height,
-              pixels: buildMaskPixels(smoothed.data, smoothed.width, smoothed.height, isLowEnd)
+              pixels: buildMaskPixels(smoothed.data, smoothed.width, smoothed.height, isLowEnd, slot.pixelsBuf)
             };
             const proximity = computeProximity(smoothed.data, smoothed.height);
             slot.isClose = proximity.isClose;
@@ -1235,7 +1342,7 @@ async function startSession(roomWatcher) {
   // even if background removal is unavailable. Processes one slot per frame
   // to avoid overwhelming the GPU delegate with two rapid detectForVideo calls.
   function tryDetectFaces() {
-    if (!faceLandmarker || shutterBusy) return;
+    if (!faceLandmarkers || shutterBusy) return;
     if (currentFilterId === 'none' && remoteFilterId === 'none') return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
@@ -1244,7 +1351,28 @@ async function startSession(roomWatcher) {
     if (candidates.length === 0) return;
     const slot = candidates.reduce((a, b) => (a.lastFaceAt <= b.lastFaceAt ? a : b));
     try {
-      const landmarks = detectFace(faceLandmarker, slot.video, performance.now());
+      // Detect on a small aspect-preserved copy, not the full camera frame:
+      // inference cost scales with pixels, and landmarks come back
+      // normalized so placement math is unaffected. A 720p source becomes
+      // ~100k pixels instead of ~1M — the single biggest cost cut on weak
+      // machines, with no cadence or behavior change.
+      const vw = slot.video.videoWidth;
+      const vh = slot.video.videoHeight;
+      const dw = 320;
+      const dh = Math.max(2, Math.round((320 * vh) / vw));
+      if (!slot.faceCv || slot.faceCv.width !== dw || slot.faceCv.height !== dh) {
+        slot.faceCv = document.createElement('canvas');
+        slot.faceCv.width = dw;
+        slot.faceCv.height = dh;
+      }
+      const fctx = slot.faceCv.getContext('2d');
+      fctx.drawImage(slot.video, 0, 0, dw, dh);
+      const landmarker = faceLandmarkers[slot.key];
+      if (!landmarker) {
+        slot.lastFaceAt = performance.now();
+        return;
+      }
+      const landmarks = detectFace(landmarker, slot.faceCv, performance.now());
       if (landmarks) {
         slot.lastLandmarks = landmarks;
         slot.lastLandmarksAt = performance.now();
@@ -1260,16 +1388,11 @@ async function startSession(roomWatcher) {
     for (const slot of [slots.host, slots.guest]) {
       const video = slot.video;
       if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
-      if (!isLandmarksFresh(slot.lastLandmarksAt)) {
-        // Face lock lost (profile turn, look-away, occlusion): drop the
-        // stale pose so the filter hides instead of freezing mid-face,
-        // and restart smoothing so re-acquire snaps instead of swooping
-        // across the screen from the old position.
-        if (slot.lastLandmarks) {
-          slot.lastLandmarks = null;
-          resetSmoothing(slot.key);
-        }
-      }
+      // Poses persist until replaced: expiry wiped one slot's pose while
+      // the other survived, so two filters could never stay up together.
+      // A turn-away may freeze the last good pose briefly, but the faster
+      // refresh cadence re-acquires quickly — and a visible filter beats
+      // a vanishing one.
       entries.push({
         key: slot.key,
         source: video,
@@ -1295,9 +1418,10 @@ async function startSession(roomWatcher) {
     }
   }
   function frame(now) {
+    const t = now || performance.now();
     trySegment();
     tryDetectFaces();
-    voiceTick(now || performance.now());
+    voiceTick(t);
     try {
       compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {
         const filterId = entry.key === role ? currentFilterId : remoteFilterId;

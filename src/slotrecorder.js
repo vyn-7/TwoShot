@@ -15,6 +15,13 @@ const RECORDER_MIME_TYPES = [
   'video/webm'
 ];
 
+// Encoder budget (see the recap smoothness goal in PROJECT_PLAN.md Phase
+// 8): 720p keepsake clips at 30fps stay inside what software encoders
+// sustain. Raising these reintroduces dropped-frame choppiness — the
+// recap-budget test guards the ceiling.
+export const SLOT_FPS = 30;
+export const SLOT_VIDEO_BPS = 6_000_000;
+
 export function isSlotRecordingSupported() {
   return (
     typeof MediaRecorder !== 'undefined' &&
@@ -41,34 +48,38 @@ export function startSlotRecorder(canvas) {
   if (!isSlotRecordingSupported() || !canvas) return null;
   const mimeType = pickSlotMimeType();
   try {
-    // 60fps capture with an explicit bitrate: the encoder default for a
-    // 720p canvas is far too low and silently drops frames, which is why
-    // clips used to play back choppy. 8 Mbps holds 720p60 cleanly.
+    // 30fps is the keepsake-video rate (phones shoot 30); 60fps doubles the
+    // pixels the encoder must chew with no visible gain on a photo strip.
+    // 6 Mbps holds 720p30 cleanly without the multi-megabyte clips 60fps
+    // produced — smaller clips also decode cheaper in the recap builder.
     const recorder = new MediaRecorder(
-      canvas.captureStream(60),
+      canvas.captureStream(SLOT_FPS),
       mimeType
-        ? { mimeType, videoBitsPerSecond: 8_000_000 }
-        : { videoBitsPerSecond: 8_000_000 }
+        ? { mimeType, videoBitsPerSecond: SLOT_VIDEO_BPS }
+        : { videoBitsPerSecond: SLOT_VIDEO_BPS }
     );
     const chunks = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) chunks.push(event.data);
-    };
+    const startedAt = performance.now();
     const done = new Promise((resolve) => {
       recorder.onstop = () => {
-        resolve(
-          chunks.length > 0
-            ? new Blob(chunks, { type: recorder.mimeType || 'video/webm' })
-            : null
-        );
+        resolve({
+          blob:
+            chunks.length > 0
+              ? new Blob(chunks, { type: recorder.mimeType || 'video/webm' })
+              : null,
+          // Wall-clock length of the recording. The recap drives its
+          // runtime off measured durations, never off video.ended, which
+          // lies (fires early or never) on odd WebM metadata.
+          durationMs: Math.max(0, performance.now() - startedAt)
+        });
       };
       recorder.onerror = () => resolve(null);
     });
     recorder.start(250);
     return {
-      // Resolves with the clip Blob, or null when the recording failed or
-      // produced no data. Event-driven; the watchdog only guards against a
-      // recorder that never fires onstop at all.
+      // Resolves with { blob, durationMs }, or null when the recording
+      // failed or produced no data. Event-driven; the watchdog only guards
+      // against a recorder that never fires onstop at all.
       stop() {
         if (recorder.state === 'inactive') return done;
         const watchdog = new Promise((resolve) => {

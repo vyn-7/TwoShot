@@ -26,8 +26,17 @@ export async function getLocalStream() {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser does not support camera access.');
   }
+  // Cap the source at 720p: the pipeline renders cutouts ~612px tall and
+  // composites onto a fixed 1280x720 canvas, so pixels beyond 720p only
+  // feed the WebRTC encoder and the vision models — pure load, no visible
+  // gain. An unconstrained request lets 1080p laptop cameras saturate a
+  // weak machine the moment the call goes live.
+  const wanted = {
+    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: true
+  };
   try {
-    return await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    return await navigator.mediaDevices.getUserMedia(wanted);
   } catch (err) {
     // A denied or missing microphone must not take the camera down with
     // it — retry video-only and let the UI report the mic as unavailable.
@@ -192,6 +201,23 @@ function setupPeerConnection(pc, localStream, callbacks) {
 
   for (const track of localStream.getTracks()) {
     pc.addTrack(track, localStream);
+  }
+
+  // Keep motion smooth over sharpness when the CPU runs out: without this
+  // the browser's default balancer may preserve resolution while the frame
+  // rate collapses — exactly the guest-join cliff on weak laptops, where a
+  // stuttering upstream also starves the peer's face tracking. No-op on
+  // machines with headroom.
+  try {
+    for (const sender of pc.getSenders?.() ?? []) {
+      if (sender.track?.kind === 'video') {
+        const params = sender.getParameters?.() ?? {};
+        params.degradationPreference = 'maintain-framerate';
+        sender.setParameters?.(params)?.catch?.(() => {});
+      }
+    }
+  } catch {
+    // Older implementations: leave encoder defaults alone.
   }
 
   pc.ontrack = (event) => {

@@ -13,9 +13,34 @@ export function fitCover(srcW, srcH, dstW, dstH) {
 // once per mask update, so the render loop never pays for canvas filters.
 export const MASK_NOISE_FLOOR = 0.25;
 
-export function personMaskToImageData(data, width, height) {
+// Scratch temporaries reused across mask updates. Only the INTERNAL
+// feather buffers are shared here (alpha/tmp/feathered are fully rewritten
+// on every call, so sharing is safe); the OUTPUT buffer stays caller-owned
+// because per-slot pixel arrays must survive until each slot's own upload —
+// sharing those would let one slot's update overwrite the other's pixels
+// before compositing reads them.
+const scratchCache = new Map(); // "w,h" -> { alpha, tmp, feathered }
+
+function scratchFor(w, h) {
+  const key = `${w},${h}`;
+  let s = scratchCache.get(key);
+  if (!s) {
+    const n = w * h;
+    s = {
+      alpha: new Float32Array(n),
+      tmp: new Float32Array(n),
+      feathered: new Float32Array(n)
+    };
+    // Masks only ever come in a handful of sizes; cap the cache anyway.
+    if (scratchCache.size > 8) scratchCache.clear();
+    scratchCache.set(key, s);
+  }
+  return s;
+}
+
+export function personMaskToImageData(data, width, height, dest) {
   const n = width * height;
-  const out = new Uint8ClampedArray(n * 4);
+  const out = dest ?? new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i++) {
     let conf = data[i];
     if (conf < MASK_NOISE_FLOOR) conf = 0;
@@ -31,11 +56,9 @@ export function personMaskToImageData(data, width, height) {
 
 // Separable [1,2,1]/4 pass over the alpha channel only.
 function featherAlpha(rgba, w, h) {
-  const alpha = new Float32Array(w * h);
+  const { alpha, tmp, feathered: out } = scratchFor(w, h);
   for (let i = 0; i < w * h; i++) alpha[i] = rgba[i * 4 + 3];
 
-  const tmp = new Float32Array(w * h);
-  const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
@@ -62,8 +85,8 @@ function featherAlpha(rgba, w, h) {
 // NOTE: personMaskToImageData already feathers once. The second pass here
 // only widened the blur while doubling main-thread cost per mask update,
 // so it was removed; fastMode is kept for API compatibility.
-export function buildMaskPixels(confidence, width, height, fastMode = false) {
-  return personMaskToImageData(confidence, width, height);
+export function buildMaskPixels(confidence, width, height, fastMode = false, dest) {
+  return personMaskToImageData(confidence, width, height, dest);
 }
 
 function makeCanvas(width, height) {
@@ -109,6 +132,20 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
   const ringCanvases = new Map();
   const wrapCache = new Map(); // key -> { maskObj, stamp }
   const uploaded = new Map(); // key -> mask object already in that key's scratch
+  // One ImageData per slot, reused across uploads: putImageData copies out
+  // of it synchronously, so sharing across frames is safe (unlike pixel
+  // arrays, which must survive until upload).
+  const uploadImages = new Map(); // key -> { w, h, img }
+
+  function uploadImageFor(key, rgba, w, h) {
+    let slot = uploadImages.get(key);
+    if (!slot || slot.w !== w || slot.h !== h) {
+      slot = { w, h, img: new ImageData(w, h) };
+      uploadImages.set(key, slot);
+    }
+    slot.img.data.set(rgba);
+    return slot.img;
+  }
 
   // Subtle "light wrapping": a soft, blurred copy of the background bleeds
   // onto the person's silhouette edge, mimicking real light spill and
@@ -252,7 +289,7 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
             mask.pixels ?? personMaskToImageData(mask.data, mask.width, mask.height);
           scratch
             .getContext('2d')
-            .putImageData(new ImageData(rgba, mask.width, mask.height), 0, 0);
+            .putImageData(uploadImageFor(entry.key, rgba, mask.width, mask.height), 0, 0);
           uploaded.set(entry.key, mask);
         }
 

@@ -772,14 +772,19 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: var(--overlay-veil);
+  /* No dimming veil: the countdown floats over the live preview so both
+     people stay clearly visible while posing. Legibility comes from the
+     text shadows below, which work over bright and dark scenes alike. */
+  background: transparent;
   z-index: 10;
+  pointer-events: none;
 }
 
 .countdown-title {
   font-size: 0.9rem;
-  color: var(--faint);
+  color: var(--ink);
   margin-bottom: 0.4rem;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65), 0 0 2px rgba(0, 0, 0, 0.8);
 }
 
 .countdown-number {
@@ -788,6 +793,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] span {
   font-size: 4.5rem;
   line-height: 1;
   color: var(--ink);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65), 0 0 3px rgba(0, 0, 0, 0.8);
   animation: countdown-pop 0.4s ease-out;
 }
 

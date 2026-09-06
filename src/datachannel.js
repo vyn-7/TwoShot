@@ -1,4 +1,11 @@
 const CHUNK_SIZE = 16384; // 16KB WebRTC chunk size for safe SCTP delivery
+// Inbound guards: frame assembly buffers whole photos in memory, so every
+// peer-controlled dimension is capped before a single byte is stored. A
+// ~400KB JPEG arrives in ~25 chunks; 2048 chunks (≈32MB) is far beyond any
+// legitimate frame while still cheap to reject.
+const MAX_CHUNKS_PER_FRAME = 2048;
+const MAX_FRAMES_PER_BATCH = 16;
+const FRAME_MIME_ALLOW = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export function createDataChannelManager(dc, handlers = {}) {
   let pendingFrames = new Map(); // frameIndex -> { chunks: [], received: 0, total: 0, mime: '' }
@@ -23,13 +30,23 @@ export function createDataChannelManager(dc, handlers = {}) {
       try {
         const msg = JSON.parse(event.data);
         if (msg.type === 'frame-meta') {
-          pendingFrames.set(msg.index, {
-            totalChunks: msg.totalChunks,
-            receivedChunks: 0,
-            chunks: new Array(msg.totalChunks),
-            mimeType: msg.mimeType || 'image/jpeg',
-            totalFrames: msg.totalFrames
-          });
+          const totalChunks = msg.totalChunks | 0;
+          const totalFrames = msg.totalFrames | 0;
+          if (
+            totalChunks < 1 || totalChunks > MAX_CHUNKS_PER_FRAME ||
+            totalFrames < 1 || totalFrames > MAX_FRAMES_PER_BATCH ||
+            (msg.mimeType && !FRAME_MIME_ALLOW.has(msg.mimeType))
+          ) {
+            console.warn('Dropping malformed frame-meta from peer.');
+          } else {
+            pendingFrames.set(msg.index, {
+              totalChunks,
+              receivedChunks: 0,
+              chunks: new Array(totalChunks),
+              mimeType: msg.mimeType || 'image/jpeg',
+              totalFrames
+            });
+          }
         } else {
           handlers.onMessage?.(msg);
         }
@@ -46,6 +63,11 @@ export function createDataChannelManager(dc, handlers = {}) {
 
       const frame = pendingFrames.get(frameIndex);
       if (frame) {
+        // Out-of-range or duplicate chunks are discarded, never counted:
+        // otherwise a hostile peer can stretch the array or finish a frame
+        // with holes in it.
+        if (chunkIndex < 0 || chunkIndex >= frame.totalChunks) return;
+        if (frame.chunks[chunkIndex] !== undefined) return;
         frame.chunks[chunkIndex] = chunkBytes;
         frame.receivedChunks++;
         if (frame.receivedChunks === frame.totalChunks) {
