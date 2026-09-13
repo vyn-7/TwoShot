@@ -27,6 +27,7 @@ schema.sql
 # Documentation
 AGENTS.md
 PROJECT_PLAN.md
+DESIGN.md
 
 # Vercel
 .vercel
