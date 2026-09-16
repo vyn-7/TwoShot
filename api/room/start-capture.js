@@ -1,6 +1,6 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { isExpired, sanitizeBrowserId, verifyPasscode, verifyToken } from '../_lib/util.js';
+import { isExpired, sanitizeBrowserId, verifyToken } from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const { roomId, passcode, hostToken, fp } = req.body ?? {};
+  const { roomId, hostToken, fp } = req.body ?? {};
   const browserId = sanitizeBrowserId(fp);
   const clientKey = browserId ? `${getClientIp(req)}:${browserId}` : getClientIp(req);
   const limit = await rateLimit('room/start-capture', clientKey);
@@ -41,17 +41,12 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Room not found or expired.' });
     }
 
-    if (room.host_token) {
-      // Token-issued rooms: only the creator's browser holds this value,
-      // so a guest with the shared passcode and a forged ?role=host URL
-      // still can't start the countdown.
-      if (!verifyToken(hostToken, room.host_token)) {
-        return res.status(403).json({ error: 'Only the host can start the countdown.' });
-      }
-    } else if (!verifyPasscode(String(passcode ?? ''), room.passcode_hash)) {
-      // Legacy rooms created before tokens existed fall back to the
-      // passcode check.
-      return res.status(403).json({ error: 'Incorrect passcode.' });
+    // Fail closed: only a server-minted host token starts the countdown.
+    // Rows without one predate the token gate (long expired under the 2h
+    // TTL) and get no passcode fallback — a guest holding only the shared
+    // passcode must never trigger capture from a forged ?role=host URL.
+    if (!room.host_token || !verifyToken(hostToken, room.host_token)) {
+      return res.status(403).json({ error: 'Only the host can start the countdown.' });
     }
 
     if (!room.host_joined || !room.guest_joined) {

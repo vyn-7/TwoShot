@@ -20,14 +20,42 @@ export const RECAP_VIDEO_BPS = 8_000_000;
 // full-res 60fps path fed ~110M and visibly dropped frames.
 export const RECAP_MAX_PX_PER_SEC = 30_000_000;
 
+// Codec preference, cheapest to encode first: hardware H.264 (mp4) where
+// the browser offers it, then VP8, then VP9, then the container default.
+// VP9-first used to pin weak machines to the most expensive software
+// path — the dropped-frame choppiness. Callers derive the download
+// extension from the chosen type via recapExtensionForMimeType.
+export const RECAP_MIME_CANDIDATES = [
+  'video/mp4;codecs=avc1',
+  'video/mp4',
+  'video/webm;codecs=vp8',
+  'video/webm;codecs=vp9',
+  'video/webm'
+];
+
+export function recapExtensionForMimeType(mimeType) {
+  return typeof mimeType === 'string' && mimeType.includes('mp4') ? 'mp4' : 'webm';
+}
+
+// Manual frame capture (`captureStream(0)` + `requestFrame()`) is
+// Chromium-only in practice. Firefox exposes captureStream but no
+// requestFrame — and with a 0-rate stream the recorder then captures
+// nothing at all, producing a frozen recap. Detect it up front so those
+// browsers get automatic capture instead of a static file.
+export function supportsManualFrameCapture() {
+  try {
+    const proto =
+      typeof CanvasCaptureMediaStreamTrack !== 'undefined'
+        ? CanvasCaptureMediaStreamTrack.prototype
+        : null;
+    return typeof proto?.requestFrame === 'function';
+  } catch {
+    return false;
+  }
+}
+
 function pickRecapMimeType() {
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-    'video/mp4'
-  ];
-  for (const type of candidates) {
+  for (const type of RECAP_MIME_CANDIDATES) {
     try {
       if (MediaRecorder.isTypeSupported(type)) return type;
     } catch {
@@ -104,9 +132,10 @@ function drawCoverInto(ctx, source, cell) {
  * @param {number} [options.slotMs=10000] - Fallback slot length when a clip
  *   has no measured duration (the 10s countdown each slot recorded).
  * @param {Function} [onProgress]
- * @returns {Promise<{blob: Blob, staticSlots: number[]}>} The video plus the
+ * @returns {Promise<{blob: Blob, staticSlots: number[], mimeType: string}>} The video plus the
  *   0-based selection positions that fell back to stills (empty when every
- *   slot plays its real recording).
+ *   slot plays its real recording), plus the recorder's mime type so the
+ *   caller can pick the right file extension (mp4 vs webm).
  */
 export async function generateRecapVideo({
   frames = [],
@@ -136,7 +165,17 @@ export async function generateRecapVideo({
     order.map((idx) => resolveDrawable(frames[idx]).catch(() => null))
   );
 
-  // One video element per slot, aligned to selection order.
+  // One video element per slot, aligned to selection order. Slot videos
+  // live in a hidden on-page container: detached <video> elements are
+  // throttled or suspended on some builds (notably Firefox), which shows
+  // up as slots frozen on their first frame. The muted attribute (plus
+  // defaultMuted) satisfies autoplay policy the property alone sometimes
+  // doesn't.
+  const slotStage = document.createElement('div');
+  slotStage.setAttribute('aria-hidden', 'true');
+  slotStage.style.cssText =
+    'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden;';
+  document.body.appendChild(slotStage);
   const slotVideos = [];
   const clipUrls = [];
   const staticSlots = [];
@@ -152,9 +191,13 @@ export async function generateRecapVideo({
       clipUrls.push(url);
       const video = document.createElement('video');
       video.muted = true;
+      video.defaultMuted = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
       video.playsInline = true;
       video.preload = 'auto';
       video.src = url;
+      slotStage.appendChild(video);
       await clipReady(video);
       slotVideos.push(video);
     } catch {
@@ -167,7 +210,7 @@ export async function generateRecapVideo({
   // Record at half strip resolution: a full 880x2090 canvas at 60fps
   // starves software encoders, which silently drop frames — the choppy
   // recaps. Half-res 30fps is a quarter of the pixels per second and still
-  // crisp for a keepsake clip. Dimensions stay even for VP9.
+  // crisp for a keepsake clip. Dimensions stay even for block codecs.
   const half = (n) => Math.max(2, Math.floor((n * RECAP_SCALE) / 2) * 2);
   const frameW = geometry.canvasW;
   const frameH = geometry.canvasH;
@@ -176,12 +219,19 @@ export async function generateRecapVideo({
   const ctx = canvas.getContext('2d');
   ctx.scale(canvas.width / frameW, canvas.height / frameH);
 
+  // Static paint state, set once: per-frame work stays fill + drawImage.
+  // Setting font/align/baseline every frame is pure overhead in a loop
+  // that runs hundreds of times per recap.
+  ctx.font = geometry.footerFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
   function drawFrame() {
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, frameW, frameH);
+    ctx.fillStyle = theme.border;
     for (let pos = 0; pos < count; pos++) {
       const cell = geometry.cells[pos];
-      ctx.fillStyle = theme.border;
       ctx.fillRect(cell.x - 2, cell.y - 2, cell.w + 4, cell.h + 4);
       const video = slotVideos[pos];
       if (video && video.readyState >= 2) {
@@ -191,9 +241,6 @@ export async function generateRecapVideo({
       }
     }
     ctx.fillStyle = theme.text;
-    ctx.font = geometry.footerFont;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
     ctx.fillText(footerText, frameW / 2, frameH - geometry.footerH / 2);
   }
 
@@ -201,14 +248,43 @@ export async function generateRecapVideo({
   // full-res 60fps / 12 Mbps setting asked software encoders for ~110M
   // pixels a second, which is exactly the dropped-frame choppiness users
   // saw. 8 Mbps holds the half-res strip with headroom.
-  const stream = canvas.captureStream(RECAP_FPS);
+  //
+  // Manual frame pacing where supported: captureStream(0) takes a frame
+  // only when requestFrame() is called, so every encoded frame corresponds
+  // to one drawFrame() instead of the encoder sampling a rAF loop on its
+  // own clock. Firefox has no requestFrame — a 0-rate stream there
+  // captures nothing at all (frozen recap) — so those browsers get
+  // automatic captureStream(RECAP_FPS) and the loop below still paces
+  // draws to RECAP_FPS.
+  const manualCapture = supportsManualFrameCapture();
+  const stream = manualCapture ? canvas.captureStream(0) : canvas.captureStream(RECAP_FPS);
+  const captureTrack = manualCapture ? (stream.getVideoTracks?.()[0] ?? null) : null;
+  function requestCaptureFrame() {
+    if (!manualCapture) return;
+    try {
+      captureTrack?.requestFrame?.();
+    } catch {
+      // requestFrame vanished mid-run; automatic capture isn't active on
+      // this stream, but a missed frame beats a thrown loop.
+    }
+  }
   const mimeType = pickRecapMimeType();
-  const recorder = new MediaRecorder(
-    stream,
-    mimeType
-      ? { mimeType, videoBitsPerSecond: RECAP_VIDEO_BPS }
-      : { videoBitsPerSecond: RECAP_VIDEO_BPS }
-  );
+  let recorder;
+  try {
+    recorder = new MediaRecorder(
+      stream,
+      mimeType
+        ? { mimeType, videoBitsPerSecond: RECAP_VIDEO_BPS }
+        : { videoBitsPerSecond: RECAP_VIDEO_BPS }
+    );
+  } catch (err) {
+    // Constructor throws when the picked type isn't actually recordable.
+    // Clean up the stage and clip URLs before surfacing the failure —
+    // otherwise a failed generation leaks DOM nodes and object URLs.
+    slotStage.remove();
+    for (const url of clipUrls) URL.revokeObjectURL(url);
+    throw err;
+  }
   const chunks = [];
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) chunks.push(event.data);
@@ -238,6 +314,11 @@ export async function generateRecapVideo({
 
   try {
     // Start every slot together so the strip comes alive as one piece.
+    // Playback failures are demoted to static fallbacks, never swallowed
+    // silently: a rejected play() (autoplay policy, seek-in-progress,
+    // decode pressure) used to leave the slot frozen on frame 0 with no
+    // trace. Check again at the end — a video that never advanced a
+    // frame is a still too, even if play() resolved.
     await Promise.all(
       slotVideos
         .filter(Boolean)
@@ -247,23 +328,41 @@ export async function generateRecapVideo({
           } catch {
             // Setting currentTime can throw before metadata; play anyway.
           }
-          return video.play().catch(() => null);
+          return video.play().catch((err) => {
+            console.warn('[recap] slot video play() rejected:', err?.name || err);
+            return null;
+          });
         })
     );
 
     // Record until the longest slot has played its full measured length,
     // plus a short tail so the strip breathes before the cut. Ended videos
     // simply hold their last frame via drawFrame — the clock decides.
+    const FRAME_MS = 1000 / RECAP_FPS;
     const HARD_CAP_MS = targetMs + 15000;
     const tailMs = allStatic ? 0 : 600;
+    // Paint one frame up front so the file opens on content, not black.
+    drawFrame();
+    requestCaptureFrame();
+    let nextAt = performance.now();
     for (;;) {
       const elapsed = performance.now() - startAt;
-      drawFrame();
-      onProgress?.(Math.min(99, Math.round((elapsed / expectedMs) * 100)));
-
       if (elapsed > HARD_CAP_MS) break;
       if (elapsed >= targetMs + tailMs) break;
-      await new Promise((r) => requestAnimationFrame(r));
+      drawFrame();
+      requestCaptureFrame();
+      onProgress?.(Math.min(99, Math.round((elapsed / expectedMs) * 100)));
+
+      nextAt += FRAME_MS;
+      const waitMs = nextAt - performance.now();
+      if (waitMs > 0) {
+        await new Promise((r) => setTimeout(r, waitMs));
+      } else {
+        // Slipped behind (slow draw/encode): reset the pace instead of
+        // bunching catch-up frames the encoder can't use.
+        nextAt = performance.now();
+        await new Promise((r) => requestAnimationFrame(r));
+      }
     }
 
     onProgress?.(100);
@@ -278,6 +377,32 @@ export async function generateRecapVideo({
   }
 
   const blob = await recordingFinished;
+
+  // A slot whose video never advanced past its first frames is a frozen
+  // slot, not a living one — even if play() resolved. Report it as
+  // static so the UI note tells the truth about the file.
+  for (let pos = 0; pos < count; pos++) {
+    const video = slotVideos[pos];
+    if (video && !staticSlots.includes(pos)) {
+      let advanced = false;
+      try {
+        advanced = video.currentTime > 0.1 || video.ended;
+      } catch {
+        advanced = false;
+      }
+      if (!advanced) {
+        console.warn(`[recap] slot ${pos + 1} never advanced; marking static.`);
+        staticSlots.push(pos);
+      }
+      try {
+        video.pause();
+      } catch {
+        // Already stopped; nothing to do.
+      }
+    }
+  }
+  slotStage.remove();
   for (const url of clipUrls) URL.revokeObjectURL(url);
-  return { blob, staticSlots };
+  staticSlots.sort((a, b) => a - b);
+  return { blob, staticSlots, mimeType: recorder.mimeType || mimeType || 'video/webm' };
 }

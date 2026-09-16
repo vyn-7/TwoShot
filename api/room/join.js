@@ -45,8 +45,11 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Room not found or expired.' });
     }
 
+    // Wrong passcode and full room share one 403 + message: on a full
+    // room a distinct 409 would confirm a guessed passcode was correct,
+    // turning the endpoint into a passcode oracle.
     if (!verifyPasscode(String(passcode ?? ''), room.passcode_hash)) {
-      return res.status(403).json({ error: 'Incorrect passcode.' });
+      return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
     }
 
     // Atomic claim: the update only lands while the slot is still free.
@@ -63,7 +66,7 @@ export default async function handler(req, res) {
     if (claimError) throw claimError;
 
     if (!claimed || claimed.length === 0) {
-      return res.status(409).json({ error: 'Room is already full.' });
+      return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
     }
 
     return res.status(200).json({ ok: true, role: 'guest', roomId, guestToken });

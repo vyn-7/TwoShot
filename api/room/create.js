@@ -59,7 +59,7 @@ export default async function handler(req, res) {
       });
 
       if (!error) {
-        return res.status(201).json({ roomId, expiresAt: roomExpiry(now), hostToken });
+        return res.status(201).json({ roomId, expiresAt, hostToken });
       }
       if (error.code !== '23505') {
         throw error;

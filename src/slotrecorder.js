@@ -9,9 +9,16 @@
 // locally (both sides composite the same picture), so clips are never
 // uploaded or sent over the data channel.
 
-const RECORDER_MIME_TYPES = [
-  'video/webm;codecs=vp9',
+// Codec preference, cheapest to encode first: hardware H.264 (mp4) where
+// the browser offers it, then VP8, then VP9. These clips are recorded
+// while segmentation and compositing already own the main thread, so the
+// cheapest encoder wins twice — smoother live countdowns and cheaper
+// decodes in the recap builder. Must stay playable via <video> src.
+export const SLOT_MIME_CANDIDATES = [
+  'video/mp4;codecs=avc1',
+  'video/mp4',
   'video/webm;codecs=vp8',
+  'video/webm;codecs=vp9',
   'video/webm'
 ];
 
@@ -31,7 +38,7 @@ export function isSlotRecordingSupported() {
 }
 
 export function pickSlotMimeType() {
-  for (const type of RECORDER_MIME_TYPES) {
+  for (const type of SLOT_MIME_CANDIDATES) {
     try {
       if (MediaRecorder.isTypeSupported(type)) return type;
     } catch {
@@ -61,6 +68,12 @@ export function startSlotRecorder(canvas) {
     const chunks = [];
     const startedAt = performance.now();
     const done = new Promise((resolve) => {
+      // Collect every timeslice chunk: without this handler start(250)
+      // delivers its data to nowhere and every clip resolves blob:null,
+      // which the recap renders as a static still per slot.
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) chunks.push(event.data);
+      };
       recorder.onstop = () => {
         resolve({
           blob:

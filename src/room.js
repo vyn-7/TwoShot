@@ -24,7 +24,7 @@ import {
   renderPhotoStrip,
   downloadBlob
 } from './photostrip.js';
-import { generateRecapVideo, isRecapSupported } from './recap.js';
+import { generateRecapVideo, isRecapSupported, recapExtensionForMimeType } from './recap.js';
 import { startSlotRecorder } from './slotrecorder.js';
 import { createFaceLandmarker, detectFace, drawFilter, FILTERS } from './filters.js';
 import { getBrowserId } from './browser-id.js';
@@ -788,13 +788,12 @@ async function startSession(roomWatcher) {
     voice.resume();
     if (role !== 'host') return;
     startBtn.disabled = true;
-    const passcode = sessionStorage.getItem('photobooth:passcode');
     const hostToken = sessionStorage.getItem('photobooth:hostToken');
     try {
       const res = await fetch('/api/room/start-capture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomId, passcode, hostToken, fp: getBrowserId() })
+        body: JSON.stringify({ roomId, hostToken, fp: getBrowserId() })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to start capture');
@@ -1158,7 +1157,7 @@ async function startSession(roomWatcher) {
     recapProgressContainer.classList.remove('hidden');
 
     try {
-      const { blob: videoBlob, staticSlots } = await generateRecapVideo({
+      const { blob: videoBlob, staticSlots, mimeType: recapMime } = await generateRecapVideo({
         frames: capturedFrames,
         clips: countdownClips,
         clipDurations,
@@ -1170,7 +1169,11 @@ async function startSession(roomWatcher) {
         recapBar.style.width = `${pct}%`;
         recapLabel.textContent = `Generating video… ${pct}%`;
       });
-      downloadBlob(videoBlob, `photobooth-recap-${roomId}-${Date.now()}.webm`);
+      // Extension must match the container the recorder actually used:
+      // mp4-capable browsers download .mp4, everyone else .webm. A
+      // mismatched label breaks playback on some players.
+      const recapExt = recapExtensionForMimeType(recapMime || videoBlob.type);
+      downloadBlob(videoBlob, `photobooth-recap-${roomId}-${Date.now()}.${recapExt}`);
       if (staticSlots.length > 0) {
         recapNoteEl.textContent =
           staticSlots.length === selectedIndices.length
