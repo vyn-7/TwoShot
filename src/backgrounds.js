@@ -171,6 +171,54 @@ const PAINTERS = {
     grain(ctx, w, h, 12, rand);
   },
 
+  // Soft garden foliage: layered greens with warm light spots.
+  garden(ctx, w, h, rand) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#2d3a28');
+    g.addColorStop(0.4, '#3a4f35');
+    g.addColorStop(0.7, '#2d3a28');
+    g.addColorStop(1, '#1a2018');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    orb(ctx, w * 0.4, h * 0.25, Math.max(w, h) * 0.35, '255,245,200', 0.2);
+    orb(ctx, w * 0.65, h * 0.3, Math.max(w, h) * 0.3, '220,230,190', 0.15);
+    bokehField(ctx, w, h, rand, ['200,230,140', '160,190,100', '255,245,200'], 20);
+    vignette(ctx, w, h, 0.42);
+    grain(ctx, w, h, 11, rand);
+  },
+
+  // Retro geometric: soft coral and teal blocks with a film-grain feel.
+  retro(ctx, w, h, rand) {
+    const base = '#f2ddd8';
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    // Large geometric blocks
+    ctx.fillStyle = '#e0bfa8';
+    ctx.fillRect(0, 0, w * 0.35, h);
+    ctx.fillStyle = '#c8a89a';
+    ctx.fillRect(w * 0.5, 0, w * 0.5, h * 0.45);
+    ctx.fillStyle = '#bfa090';
+    ctx.fillRect(w * 0.35, h * 0.55, w * 0.3, h * 0.45);
+    // Soft light orbs
+    orb(ctx, w * 0.8, h * 0.35, Math.max(w, h) * 0.3, '255,235,210', 0.25);
+    vignette(ctx, w, h, 0.3);
+    grain(ctx, w, h, 9, rand);
+  },
+
+  // Deep neon: vivid purple-to-cyan gradient with bright highlights.
+  neon(ctx, w, h, rand) {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#2a0a3d');
+    g.addColorStop(0.5, '#0a1a3d');
+    g.addColorStop(1, '#3d1a5a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    orb(ctx, w * 0.5, h * 0.4, Math.max(w, h) * 0.35, '255,100,220', 0.2);
+    orb(ctx, w * 0.3, h * 0.7, Math.max(w, h) * 0.25, '100,255,220', 0.15);
+    vignette(ctx, w, h, 0.35);
+    grain(ctx, w, h, 10, rand);
+  },
+
   // Heavy stage curtain in deep emerald.
   velvet(ctx, w, h, rand) {
     folds(ctx, w, h, rand, '#0e2a23', 0.021);
@@ -191,6 +239,9 @@ export const BACKGROUNDS = [
   { id: 'bistro', label: 'Bistro Lights', type: 'procedural' },
   { id: 'city', label: 'Twilight Bokeh', type: 'procedural' },
   { id: 'velvet', label: 'Emerald Curtain', type: 'procedural' },
+  { id: 'garden', label: 'Soft Garden', type: 'procedural' },
+  { id: 'retro', label: 'Retro Blocks', type: 'procedural' },
+  { id: 'neon', label: 'Deep Neon', type: 'procedural' },
   { id: 'dark', label: 'Minimal Dark Studio', type: 'color', value: '#12121a' },
   { id: 'white', label: 'Clean White Studio', type: 'color', value: '#f8fafc' }
 ];
@@ -199,6 +250,10 @@ export const DEFAULT_BACKGROUND = BACKGROUNDS[0].id;
 
 export function getBackgroundById(id) {
   return BACKGROUNDS.find((bg) => bg.id === id) || null;
+}
+
+export function getBackgroundLabel(id) {
+  return getBackgroundById(id)?.label || 'Studio';
 }
 
 const canvasCache = new Map();
@@ -231,29 +286,31 @@ function thumbUrl(id) {
   return thumbCache.get(id);
 }
 
-// Resolves a background spec into something drawImage can consume.
-// Procedural scenes are painted once to an offscreen canvas and handed to
-// the compositor as an image, so the compositor needs no changes.
+// Resolves a background spec into something drawImage can consume. The
+// painted canvas is handed over directly: no JPEG round-trip or second
+// decode when the only consumer is the compositor, and the same canvas is
+// safe to reuse because painters never mutate it after creation.
+const loadedCache = new Map();
+
 export function loadBackground(spec) {
   if (!spec || !spec.type) {
     return Promise.resolve({ kind: 'color', value: '#12121a' });
   }
+  if (loadedCache.has(spec.id)) return loadedCache.get(spec.id);
+
+  let resolved;
   if (spec.type === 'color') {
-    return Promise.resolve({ kind: 'color', value: spec.value });
-  }
-  if (spec.type === 'procedural') {
+    resolved = Promise.resolve({ kind: 'color', value: spec.value });
+  } else if (spec.type === 'procedural') {
     const canvas = fullCanvas(spec.id);
-    if (!canvas) {
-      return Promise.resolve({ kind: 'color', value: '#12121a' });
-    }
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve({ kind: 'image', img });
-      img.onerror = () => resolve({ kind: 'color', value: '#12121a' });
-      img.src = canvas.toDataURL('image/jpeg', 0.92);
-    });
+    resolved = Promise.resolve(
+      canvas ? { kind: 'image', img: canvas } : { kind: 'color', value: '#12121a' }
+    );
+  } else {
+    resolved = Promise.resolve({ kind: 'color', value: '#12121a' });
   }
-  return Promise.resolve({ kind: 'color', value: '#12121a' });
+  loadedCache.set(spec.id, resolved);
+  return resolved;
 }
 
 export function renderBackgroundPicker(container, activeId, onSelect) {
@@ -261,21 +318,36 @@ export function renderBackgroundPicker(container, activeId, onSelect) {
   for (const bg of BACKGROUNDS) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className =
-      'swatch' + (bg.id === activeId ? ' swatch-active' : '');
+    btn.className = 'bg-tile' + (bg.id === activeId ? ' is-active' : '');
     btn.dataset.bgId = bg.id;
     btn.title = bg.label;
-    btn.setAttribute('aria-label', `Background: ${bg.label}`);
+    btn.setAttribute('aria-label', `Backdrop: ${bg.label}`);
+    btn.setAttribute('aria-pressed', String(bg.id === activeId));
+
+    const media = document.createElement('span');
+    media.className = 'bg-tile-media';
     if (bg.type === 'color') {
-      btn.style.background = bg.value;
+      media.style.background = bg.value;
     } else if (bg.type === 'procedural') {
       const url = thumbUrl(bg.id);
-      if (url) {
-        btn.style.backgroundImage = `url(${url})`;
-        btn.style.backgroundSize = 'cover';
-      }
+      if (url) media.style.backgroundImage = `url(${url})`;
     }
+
+    const label = document.createElement('span');
+    label.className = 'bg-tile-label';
+    label.textContent = bg.label;
+
+    btn.append(media, label);
     btn.addEventListener('click', () => onSelect(bg.id));
     container.appendChild(btn);
+  }
+}
+
+export function markBackgroundPicker(container, activeId) {
+  if (!container) return;
+  for (const tile of container.querySelectorAll('.bg-tile')) {
+    const active = tile.dataset.bgId === activeId;
+    tile.classList.toggle('is-active', active);
+    tile.setAttribute('aria-pressed', String(active));
   }
 }

@@ -166,12 +166,9 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
 
   function drawBackgroundInto(cctx, w, h) {
     if (background.kind === 'image' && background.img) {
-      const r = fitCover(
-        background.img.naturalWidth,
-        background.img.naturalHeight,
-        w,
-        h
-      );
+      const srcW = background.img.naturalWidth || background.img.width;
+      const srcH = background.img.naturalHeight || background.img.height;
+      const r = fitCover(srcW, srcH, w, h);
       if (!fastMode) {
         cctx.filter = 'blur(14px)';
       }
@@ -183,12 +180,19 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
     }
   }
 
+  // The ring depends on the mask; recomputing it on every segmentation
+  // update means four blurred full-slot passes at ~28Hz per person. The eye
+  // cannot resolve a wrap refresh faster than ~11Hz, so the ring is cached
+  // for a short interval and only rebuilt when the backdrop actually changes.
+  const LIGHT_WRAP_INTERVAL_MS = 90;
+
   function lightWrapRing(key, maskObj, scratch, w, h) {
+    const now = performance.now();
     const cached = wrapCache.get(key);
-    if (cached && cached.maskObj === maskObj && cached.stamp === bgStamp) {
-      return ringCanvases.get(key);
+    if (cached && cached.stamp === bgStamp && cached.at && now - cached.at < LIGHT_WRAP_INTERVAL_MS) {
+      return cached.ring;
     }
-    wrapCache.set(key, { maskObj, stamp: bgStamp });
+    wrapCache.set(key, { stamp: bgStamp, at: now });
 
     const wrap = sizedCanvas(wrapCanvases, key, w, h);
     const wc = wrap.getContext('2d');
@@ -215,6 +219,7 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
     rc.filter = 'none';
     rc.globalCompositeOperation = 'source-in';
     rc.drawImage(wrap, 0, 0);
+    wrapCache.set(key, { stamp: bgStamp, at: now, ring });
     return ring;
   }
 
@@ -275,9 +280,9 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
       sctx.globalCompositeOperation = 'source-over';
       sctx.clearRect(0, 0, sc.width, sc.height);
       const cover = fitCover(entry.sourceW, entry.sourceH, sc.width, sc.height);
-      if (!fastMode) {
-        sctx.filter = 'brightness(1.10) contrast(1.04) saturate(1.06)';
-      }
+      const baseFilter = fastMode ? '' : 'brightness(1.10) contrast(1.04) saturate(1.06)';
+      const lookFilter = entry.cssFilter && entry.cssFilter !== 'none' ? entry.cssFilter : '';
+      sctx.filter = [baseFilter, lookFilter].filter(Boolean).join(' ') || 'none';
       sctx.drawImage(entry.source, cover.x, cover.y, cover.w, cover.h);
       sctx.filter = 'none';
 

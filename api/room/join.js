@@ -1,6 +1,12 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { generateToken, isExpired, sanitizeBrowserId, verifyPasscode } from '../_lib/util.js';
+import {
+  generateToken,
+  hashToken,
+  isExpired,
+  MAX_PASSCODE_LENGTH,
+  verifyPasscode
+} from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,17 +14,22 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const { roomId, passcode, fp } = req.body ?? {};
+  const { roomId, passcode } = req.body ?? {};
   if (typeof roomId !== 'string' || !/^[A-Z2-9]{4,12}$/.test(roomId)) {
     return res.status(400).json({ error: 'Invalid room code.' });
   }
 
-  // Count attempts per IP + room + browser so one passcode can't be
-  // brute-forced; missing/malformed browser IDs fall back to IP + room.
-  const browserId = sanitizeBrowserId(fp);
-  const clientKey = browserId
-    ? `${getClientIp(req)}:${roomId}:${browserId}`
-    : `${getClientIp(req)}:${roomId}`;
+  // Oversized passcodes are rejected before any hashing work. The response
+  // stays the same 403 as a wrong passcode so the endpoint cannot be used
+  // to probe validation details or exhaust the KDF.
+  if (typeof passcode !== 'string' || passcode.length > MAX_PASSCODE_LENGTH) {
+    return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
+  }
+
+  // Count attempts per IP + room. The browser fingerprint is deliberately
+  // not part of the key: it is caller-controlled and would allow an
+  // unlimited number of fresh brute-force buckets.
+  const clientKey = `${getClientIp(req)}:${roomId}`;
   const limit = await rateLimit('room/join', clientKey);
   if (!limit.ok) {
     return res.status(limit.status).json({ error: limit.error });
@@ -48,17 +59,17 @@ export default async function handler(req, res) {
     // Wrong passcode and full room share one 403 + message: on a full
     // room a distinct 409 would confirm a guessed passcode was correct,
     // turning the endpoint into a passcode oracle.
-    if (!verifyPasscode(String(passcode ?? ''), room.passcode_hash)) {
+    if (!verifyPasscode(passcode, room.passcode_hash)) {
       return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
     }
 
     // Atomic claim: the update only lands while the slot is still free.
     // The guest token is minted in the same write, so exactly one joiner
-    // ever holds it.
+    // ever holds it — and only its digest is stored in the row.
     const guestToken = generateToken();
     const { data: claimed, error: claimError } = await db
       .from('rooms')
-      .update({ guest_joined: true, guest_token: guestToken })
+      .update({ guest_joined: true, guest_token: hashToken(guestToken) })
       .eq('id', roomId)
       .is('guest_joined', false)
       .select('id');

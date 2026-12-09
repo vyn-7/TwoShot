@@ -14,7 +14,107 @@ export const FILTERS = [
   { id: 'crown', label: 'Crown' },
   { id: 'flowercrown', label: 'Flower Crown' },
   { id: 'bowtie', label: 'Bow Tie' },
-  { id: 'mustache', label: 'Mustache' }
+  { id: 'mustache', label: 'Mustache' },
+  { id: 'starglasses', label: 'Star Glasses' },
+  { id: 'heartglasses', label: 'Heart Glasses' },
+  { id: 'catears', label: 'Cat Ears' },
+  { id: 'bunnyears', label: 'Bunny Ears' },
+  { id: 'headphones', label: 'Headphones' },
+  { id: 'piratehat', label: 'Pirate Hat' },
+  { id: 'wizardhat', label: 'Wizard Hat' },
+  { id: 'partyhat', label: 'Party Hat' },
+  { id: 'beard', label: 'Beard' },
+  { id: 'goatee', label: 'Goatee' },
+  { id: 'eyepatch', label: 'Eye Patch' },
+  { id: 'clownglasses', label: 'Clown Glasses' },
+  { id: 'roundglasses', label: 'Round Glasses' },
+  { id: 'aviators', label: 'Aviators' },
+  { id: 'nerdglasses', label: 'Nerd Glasses' },
+  { id: 'horns', label: 'Horns' },
+  { id: 'halo', label: 'Halo' },
+  { id: 'devilhorns', label: 'Devil Horns' },
+  { id: 'antennae', label: 'Antennae' },
+  { id: 'mouseears', label: 'Mouse Ears' },
+  { id: 'bearears', label: 'Bear Ears' },
+  { id: 'foxeears', label: 'Fox Ears' },
+  { id: 'piratebandana', label: 'Pirate Bandana' },
+  { id: 'ninjamask', label: 'Ninja Mask' },
+  { id: 'zorromask', label: 'Zorro Mask' },
+  { id: 'banditmask', label: 'Bandit Mask' },
+  { id: 'fancymustache', label: 'Fancy Mustache' },
+  { id: 'muttonchops', label: 'Mutton Chops' },
+  { id: 'sideburns', label: 'Sideburns' },
+  { id: 'freckles', label: 'Freckles' },
+  { id: 'beautymark', label: 'Beauty Mark' },
+  { id: 'blush', label: 'Blush' },
+  { id: 'eyebrows', label: 'Bold Brows' },
+  { id: 'lashes', label: 'Long Lashes' },
+  { id: 'snowflakes', label: 'Snowflakes' },
+  { id: 'sparkles', label: 'Sparkles' },
+  { id: 'hearts', label: 'Hearts' },
+  { id: 'stars', label: 'Stars' },
+  { id: 'confetti', label: 'Confetti' },
+  { id: 'vampire', label: 'Vampire Fangs' },
+  { id: 'zombie', label: 'Zombie' },
+  { id: 'robot', label: 'Robot Visor' },
+  { id: 'cybereye', label: 'Cyber Eye' },
+  { id: 'third_eye', label: 'Third Eye' },
+  { id: 'eyemask', label: 'Sleep Mask' },
+  { id: 'bandana', label: 'Bandana' },
+  { id: 'cowboyhat', label: 'Cowboy Hat' },
+  { id: 'beret', label: 'Beret' },
+  { id: 'beanie', label: 'Beanie' },
+  { id: 'santa', label: 'Santa Hat' },
+  { id: 'reindeer', label: 'Reindeer Antlers' },
+  { id: 'elfears', label: 'Elf Ears' },
+  { id: 'witchhat', label: 'Witch Hat' },
+  { id: 'pumpkin', label: 'Pumpkin' },
+  { id: 'ghost', label: 'Ghost' },
+  { id: 'angelwings', label: 'Angel Wings' },
+  { id: 'demonwings', label: 'Demon Wings' },
+  { id: 'fairywings', label: 'Fairy Wings' }
+];
+
+// The picker groups props the way people look for them. Every id in FILTERS
+// (except "none") must appear in exactly one category — covered by a test.
+export const FILTER_CATEGORIES = [
+  {
+    id: 'eyewear',
+    label: 'Eyes',
+    ids: [
+      'glasses', 'sunglasses', 'monocle', 'starglasses', 'heartglasses',
+      'clownglasses', 'roundglasses', 'aviators', 'nerdglasses', 'eyepatch',
+      'eyemask', 'cybereye', 'third_eye'
+    ]
+  },
+  {
+    id: 'headwear',
+    label: 'Headwear',
+    ids: [
+      'tophat', 'fedora', 'crown', 'flowercrown', 'catears', 'bunnyears',
+      'headphones', 'piratehat', 'wizardhat', 'partyhat', 'horns', 'halo',
+      'devilhorns', 'antennae', 'mouseears', 'bearears', 'foxeears',
+      'piratebandana', 'ninjamask', 'zorromask', 'banditmask', 'bandana',
+      'cowboyhat', 'beret', 'beanie', 'santa', 'reindeer', 'elfears', 'witchhat'
+    ]
+  },
+  {
+    id: 'face',
+    label: 'Face',
+    ids: [
+      'bowtie', 'mustache', 'beard', 'goatee', 'fancymustache', 'muttonchops',
+      'sideburns', 'freckles', 'beautymark', 'blush', 'eyebrows', 'lashes',
+      'vampire', 'zombie'
+    ]
+  },
+  {
+    id: 'effects',
+    label: 'Effects',
+    ids: [
+      'snowflakes', 'sparkles', 'hearts', 'stars', 'confetti', 'robot',
+      'pumpkin', 'ghost', 'angelwings', 'demonwings', 'fairywings'
+    ]
+  }
 ];
 
 let filesetPromise = null;
@@ -233,11 +333,150 @@ const MONOCLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height=
   </g>
 </svg>`;
 
+// Star-shaped party glasses: gold frames, star lenses.
+const STAR_GLASSES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="90" viewBox="0 0 200 90">
+  <g fill="none" stroke-linecap="round">
+    <polygon points="50,20 55,35 70,35 58,45 62,60 50,52 38,60 42,45 30,35 45,35" fill="#ffd700" stroke="#b8860b" stroke-width="2.5"/>
+    <polygon points="150,20 155,35 170,35 158,45 162,60 150,52 138,60 142,45 130,35 145,35" fill="#ffd700" stroke="#b8860b" stroke-width="2.5"/>
+    <path d="M90 42 Q100 36 110 42" stroke="#b8860b" stroke-width="3"/>
+    <path d="M30 42 L10 36" stroke="#b8860b" stroke-width="3"/>
+    <path d="M170 42 L190 36" stroke="#b8860b" stroke-width="3"/>
+  </g>
+</svg>`;
+
+// Heart-shaped party glasses: rose-gold frames, translucent heart lenses.
+const HEART_GLASSES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="90" viewBox="0 0 200 90">
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M50 20 C39 7 22 12 22 28 C22 42 36 48 50 60 C64 48 78 42 78 28 C78 12 61 7 50 20Z" fill="rgba(210,113,137,.22)" stroke="#9b5364" stroke-width="2.5"/>
+    <path d="M150 20 C139 7 122 12 122 28 C122 42 136 48 150 60 C164 48 178 42 178 28 C178 12 161 7 150 20Z" fill="rgba(210,113,137,.22)" stroke="#9b5364" stroke-width="2.5"/>
+    <path d="M78 36 Q100 27 122 36" fill="none" stroke="#9b5364" stroke-width="3"/>
+    <path d="M22 34 L8 28M178 34l14-6" fill="none" stroke="#9b5364" stroke-width="3"/>
+    <path d="M30 22 Q40 15 48 20M130 22q10-7 18-2" fill="none" stroke="#f7d6dc" stroke-width="2.5" opacity=".7"/>
+  </g>
+</svg>`;
+
+// Pointed cat-ear headband: sleek black ears with pink inner.
+const CAT_EARS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">
+  <g>
+    <path d="M30 70 L20 20 L50 40 Z" fill="#1a1a1a" stroke="#333" stroke-width="1.5"/>
+    <path d="M35 60 L28 30 L42 45 Z" fill="#e8a0a0" stroke="none"/>
+    <path d="M130 70 L140 20 L110 40 Z" fill="#1a1a1a" stroke="#333" stroke-width="1.5"/>
+    <path d="M125 60 L132 30 L118 45 Z" fill="#e8a0a0" stroke="none"/>
+    <rect x="40" y="72" width="80" height="8" rx="3" fill="#222"/>
+  </g>
+</svg>`;
+
+// Playful bunny-ear headband: white ears with pink inner, bow.
+const BUNNY_EARS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="110" viewBox="0 0 160 110">
+  <g>
+    <ellipse cx="40" cy="35" rx="14" ry="35" fill="#f8f4f0" stroke="#ccc8c0" stroke-width="2" transform="rotate(-10 40 35)"/>
+    <ellipse cx="120" cy="35" rx="14" ry="35" fill="#f8f4f0" stroke="#ccc8c0" stroke-width="2" transform="rotate(10 120 35)"/>
+    <ellipse cx="42" cy="40" rx="7" ry="18" fill="#f8c8d8" transform="rotate(-10 42 40)"/>
+    <ellipse cx="118" cy="40" rx="7" ry="18" fill="#f8c8d8" transform="rotate(10 118 40)"/>
+    <rect x="55" y="75" width="50" height="14" rx="3" fill="#f0e6e6"/>
+    <circle cx="80" cy="82" r="5" fill="#f8c8d8"/>
+  </g>
+</svg>`;
+
 const MUSTACHE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="50" viewBox="0 0 120 50">
   <g fill="#3e2723" stroke="#2a1a10" stroke-width="1.5">
     <path d="M60 8 C48 8 36 14 24 24 C16 31 8 38 12 42 C16 46 28 38 38 28 C48 18 56 14 60 14 C64 14 72 18 82 28 C92 38 104 46 108 42 C112 38 104 31 96 24 C84 14 72 8 60 8Z"/>
   </g>
 </svg>`;
+
+const makeGeneratedSvg = (kind, color = '#555b66') => {
+  const wrap = (w, h, body) => `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`;
+  if (kind === 'headphones') return wrap(220, 150, `<path d='M35 112V78a75 75 0 0 1 150 0v34' fill='none' stroke='${color}' stroke-width='12'/><rect x='24' y='82' width='34' height='58' rx='14' fill='${color}'/><rect x='162' y='82' width='34' height='58' rx='14' fill='${color}'/><path d='M42 98h22M156 98h22' stroke='#d8dde8' stroke-width='4' opacity='.45'/>`);
+  if (kind === 'hat') return wrap(220, 160, `<ellipse cx='110' cy='132' rx='92' ry='18' fill='${color}' opacity='.95'/><path d='M55 125L72 34Q110 18 148 34l17 91Z' fill='${color}'/><path d='M61 101h98v18H61z' fill='#202028' opacity='.7'/><path d='M79 45l22 18M132 45l-20 18' stroke='#f2d58a' stroke-width='3' opacity='.55'/>`);
+  if (kind === 'beard') return wrap(180, 170, `<path d='M48 62Q58 42 90 52q32-10 42 10l-4 42q-8 38-38 52-30-14-38-52Z' fill='${color}' opacity='.9'/><path d='M69 91q21 14 42 0' fill='none' stroke='#ffffff' stroke-width='3' opacity='.18'/>`);
+  if (kind === 'goatee') return wrap(140, 130, `<path d='M48 42Q70 28 92 42v22q-2 31-22 45-20-14-22-45Z' fill='${color}'/><path d='M51 61h38' stroke='#ffffff' stroke-width='3' opacity='.15'/>`);
+  if (kind === 'glasses') return wrap(200, 90, `<g fill='rgba(120,160,190,.12)' stroke='${color}' stroke-width='4' stroke-linecap='round'><rect x='24' y='22' width='64' height='42' rx='${'round'}'/><rect x='112' y='22' width='64' height='42' rx='${'round'}'/><path d='M88 40Q100 32 112 40M24 38L8 32M176 38l16-6'/></g>`);
+  if (kind === 'eyepatch') return wrap(200, 100, `<path d='M18 48Q100 24 182 48' fill='none' stroke='${color}' stroke-width='6'/><path d='M48 28h52v38H48z' rx='8' fill='${color}'/><circle cx='74' cy='46' r='4' fill='#17191f'/>`);
+  if (kind === 'horns') return wrap(190, 140, `<path d='M30 116Q12 48 44 16q-5 48 18 82M160 116q18-68-14-100 5 48-18 82' fill='${color}'/><path d='M42 98Q95 82 148 98' fill='none' stroke='#2c2b31' stroke-width='7'/>`);
+  if (kind === 'halo') return wrap(190, 110, `<ellipse cx='95' cy='54' rx='70' ry='18' fill='none' stroke='${color}' stroke-width='9'/><ellipse cx='95' cy='54' rx='52' ry='10' fill='none' stroke='#fff3bd' stroke-width='3' opacity='.65'/>`);
+  if (kind === 'antennae') return wrap(190, 140, `<path d='M66 112L48 28M124 112l18-84' stroke='${color}' stroke-width='6' stroke-linecap='round'/><circle cx='48' cy='24' r='10' fill='#f6c84c'/><circle cx='142' cy='24' r='10' fill='#f6c84c'/>`);
+  if (kind === 'ears') return wrap(190, 130, `<path d='M20 102Q18 30 54 18q20 8 16 42L58 104M170 102q2-72-34-84-20 8-16 42l12 42' fill='${color}'/><path d='M40 42q14-10 20 10M150 42q-14-10-20 10' fill='none' stroke='#e6a3a5' stroke-width='8' stroke-linecap='round'/>`);
+  if (kind === 'mask') return wrap(220, 130, `<path d='M30 58Q110 28 190 58v26q-12 28-80 30-68-2-80-30Z' fill='${color}' opacity='.88'/><path d='M44 62q22-12 42 0M134 62q22-12 42 0' fill='none' stroke='#202028' stroke-width='5'/>`);
+  if (kind === 'facial') return wrap(180, 150, `<g fill='${color}'><circle cx='48' cy='58' r='4'/><circle cx='70' cy='68' r='3'/><circle cx='120' cy='68' r='3'/><circle cx='142' cy='58' r='4'/><path d='M62 105q28 14 56 0' fill='none' stroke='${color}' stroke-width='5' stroke-linecap='round'/></g>`);
+  if (kind === 'particles') return wrap(240, 190, `<g fill='${color}' opacity='.9'><path d='M32 40l5 12 12 5-12 5-5 12-5-12-12-5 12-5Z'/><path d='M196 58l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z'/><path d='M120 132l6 14 14 6-14 6-6 14-6-14-14-6 14-6Z'/></g>`);
+  if (kind === 'fangs') return wrap(150, 90, `<path d='M48 22h54l-8 48-19-34-19 34Z' fill='${color}'/><path d='M48 22L34 12M102 22l14-10' stroke='#ffffff' stroke-width='3' opacity='.6'/>`);
+  if (kind === 'robot') return wrap(220, 110, `<path d='M28 40h164v42H28z' fill='${color}' opacity='.82'/><path d='M52 52h116v18H52z' fill='#b7f4ff' opacity='.65'/><circle cx='70' cy='61' r='7' fill='#fff'/><circle cx='150' cy='61' r='7' fill='#fff'/>`);
+  if (kind === 'eye') return wrap(160, 110, `<path d='M18 56Q80 18 142 56 80 94 18 56Z' fill='#f7f4ea' stroke='${color}' stroke-width='6'/><circle cx='80' cy='56' r='22' fill='${color}'/><circle cx='80' cy='56' r='8' fill='#111827'/>`);
+  if (kind === 'wings') return wrap(300, 170, `<path d='M145 86Q78 18 10 46q42 10 70 48-44-4-62 26 50 5 84 20-40 8-48 30h102Z' fill='${color}' opacity='.78'/><path d='M155 86q67-68 135-40-42 10-70 48 44-4 62 26-50 5-84 20 40 8 48 30H155Z' fill='${color}' opacity='.78'/>`);
+  if (kind === 'head') return wrap(190, 150, `<ellipse cx='95' cy='82' rx='58' ry='54' fill='${color}' opacity='.82'/><path d='M55 72q40-28 80 0M68 92q27 18 54 0' fill='none' stroke='#202028' stroke-width='5' opacity='.7'/>`);
+  return wrap(200, 120, `<circle cx='100' cy='60' r='34' fill='${color}' opacity='.55'/>`);
+};
+const EXTRA_FILTER_SVGS = {
+  HEADPHONES_SVG: makeGeneratedSvg('headphones', '#20232b'),
+  PIRATE_HAT_SVG: makeGeneratedSvg('hat', '#22232b'),
+  WIZARD_HAT_SVG: makeGeneratedSvg('hat', '#3d2b68'),
+  PARTY_HAT_SVG: makeGeneratedSvg('hat', '#d85d78'),
+  BEARD_SVG: makeGeneratedSvg('beard', '#4a3028'),
+  GOATEE_SVG: makeGeneratedSvg('goatee', '#4a3028'),
+  EYE_PATCH_SVG: makeGeneratedSvg('eyepatch', '#17191f'),
+  CLOWN_GLASSES_SVG: makeGeneratedSvg('glasses', '#d14c68'),
+  ROUND_GLASSES_SVG: makeGeneratedSvg('glasses', '#92733d'),
+  AVIATORS_SVG: makeGeneratedSvg('glasses', '#68727d'),
+  NERD_GLASSES_SVG: makeGeneratedSvg('glasses', '#303743'),
+  HORNS_SVG: makeGeneratedSvg('horns', '#b8834e'),
+  HALO_SVG: makeGeneratedSvg('halo', '#e2b84b'),
+  DEVIL_HORNS_SVG: makeGeneratedSvg('horns', '#7c2837'),
+  ANTENNAE_SVG: makeGeneratedSvg('antennae', '#2b6e85'),
+  MOUSE_EARS_SVG: makeGeneratedSvg('ears', '#24252c'),
+  BEAR_EARS_SVG: makeGeneratedSvg('ears', '#6d4b38'),
+  FOX_EARS_SVG: makeGeneratedSvg('ears', '#bd5d32'),
+  PIRATE_BANDANA_SVG: makeGeneratedSvg('mask', '#8e2732'),
+  NINJA_MASK_SVG: makeGeneratedSvg('mask', '#1c2028'),
+  ZORRO_MASK_SVG: makeGeneratedSvg('mask', '#171923'),
+  BANDIT_MASK_SVG: makeGeneratedSvg('mask', '#252833'),
+  FANCY_MUSTACHE_SVG: makeGeneratedSvg('facial', '#35241f'),
+  MUTTON_CHOPS_SVG: makeGeneratedSvg('facial', '#3b2a25'),
+  SIDEBURNS_SVG: makeGeneratedSvg('facial', '#3b2a25'),
+  FRECKLES_SVG: makeGeneratedSvg('facial', '#a45b43'),
+  BEAUTY_MARK_SVG: makeGeneratedSvg('facial', '#2c2020'),
+  BLUSH_SVG: makeGeneratedSvg('facial', '#d78282'),
+  EYEBROWS_SVG: makeGeneratedSvg('facial', '#2b2325'),
+  LASHES_SVG: makeGeneratedSvg('facial', '#16151a'),
+  SNOWFLAKES_SVG: makeGeneratedSvg('particles', '#d9f2ff'),
+  SPARKLES_SVG: makeGeneratedSvg('particles', '#f7d56a'),
+  HEARTS_SVG: makeGeneratedSvg('particles', '#d96c83'),
+  STARS_SVG: makeGeneratedSvg('particles', '#f3c969'),
+  CONFETTI_SVG: makeGeneratedSvg('particles', '#8bd0c5'),
+  VAMPIRE_SVG: makeGeneratedSvg('fangs', '#f2e9dc'),
+  ZOMBIE_SVG: makeGeneratedSvg('facial', '#719b75'),
+  ROBOT_SVG: makeGeneratedSvg('robot', '#3c6e80'),
+  CYBER_EYE_SVG: makeGeneratedSvg('eye', '#3ed5d0'),
+  THIRD_EYE_SVG: makeGeneratedSvg('eye', '#8c63c7'),
+  EYE_MASK_SVG: makeGeneratedSvg('mask', '#303a55'),
+  BANDANA_SVG: makeGeneratedSvg('mask', '#3e7090'),
+  COWBOY_HAT_SVG: makeGeneratedSvg('hat', '#9b6b3f'),
+  BERET_SVG: makeGeneratedSvg('hat', '#9b3548'),
+  BEANIE_SVG: makeGeneratedSvg('hat', '#3d6680'),
+  SANTA_SVG: makeGeneratedSvg('hat', '#a92e3a'),
+  REINDEER_SVG: makeGeneratedSvg('antennae', '#9a5e3b'),
+  ELF_EARS_SVG: makeGeneratedSvg('ears', '#4e8b72'),
+  WITCH_HAT_SVG: makeGeneratedSvg('hat', '#27243b'),
+  PUMPKIN_SVG: makeGeneratedSvg('head', '#d87932'),
+  GHOST_SVG: makeGeneratedSvg('head', '#d8e3e9'),
+  ANGEL_WINGS_SVG: makeGeneratedSvg('wings', '#f2eee4'),
+  DEMON_WINGS_SVG: makeGeneratedSvg('wings', '#5c283a'),
+  FAIRY_WINGS_SVG: makeGeneratedSvg('wings', '#9ed7d5')
+};
+const {
+  HEADPHONES_SVG, PIRATE_HAT_SVG, WIZARD_HAT_SVG, PARTY_HAT_SVG,
+  BEARD_SVG, GOATEE_SVG, EYE_PATCH_SVG, CLOWN_GLASSES_SVG,
+  ROUND_GLASSES_SVG, AVIATORS_SVG, NERD_GLASSES_SVG, HORNS_SVG,
+  HALO_SVG, DEVIL_HORNS_SVG, ANTENNAE_SVG, MOUSE_EARS_SVG,
+  BEAR_EARS_SVG, FOX_EARS_SVG, PIRATE_BANDANA_SVG, NINJA_MASK_SVG,
+  ZORRO_MASK_SVG, BANDIT_MASK_SVG, FANCY_MUSTACHE_SVG,
+  MUTTON_CHOPS_SVG, SIDEBURNS_SVG, FRECKLES_SVG, BEAUTY_MARK_SVG,
+  BLUSH_SVG, EYEBROWS_SVG, LASHES_SVG, SNOWFLAKES_SVG, SPARKLES_SVG,
+  HEARTS_SVG, STARS_SVG, CONFETTI_SVG, VAMPIRE_SVG, ZOMBIE_SVG,
+  ROBOT_SVG, CYBER_EYE_SVG, THIRD_EYE_SVG, EYE_MASK_SVG, BANDANA_SVG,
+  COWBOY_HAT_SVG, BERET_SVG, BEANIE_SVG, SANTA_SVG, REINDEER_SVG,
+  ELF_EARS_SVG, WITCH_HAT_SVG, PUMPKIN_SVG, GHOST_SVG, ANGEL_WINGS_SVG,
+  DEMON_WINGS_SVG, FAIRY_WINGS_SVG
+} = EXTRA_FILTER_SVGS;
 
 const FILTER_SVGS = {
   glasses: GLASSES_SVG,
@@ -248,7 +487,65 @@ const FILTER_SVGS = {
   crown: CROWN_SVG,
   flowercrown: FLOWERCROWN_SVG,
   bowtie: BOWTIE_SVG,
-  mustache: MUSTACHE_SVG
+  mustache: MUSTACHE_SVG,
+  starglasses: STAR_GLASSES_SVG,
+  heartglasses: HEART_GLASSES_SVG,
+  catears: CAT_EARS_SVG,
+  bunnyears: BUNNY_EARS_SVG,
+  headphones: HEADPHONES_SVG,
+  piratehat: PIRATE_HAT_SVG,
+  wizardhat: WIZARD_HAT_SVG,
+  partyhat: PARTY_HAT_SVG,
+  beard: BEARD_SVG,
+  goatee: GOATEE_SVG,
+  eyepatch: EYE_PATCH_SVG,
+  clownglasses: CLOWN_GLASSES_SVG,
+  roundglasses: ROUND_GLASSES_SVG,
+  aviators: AVIATORS_SVG,
+  nerdglasses: NERD_GLASSES_SVG,
+  horns: HORNS_SVG,
+  halo: HALO_SVG,
+  devilhorns: DEVIL_HORNS_SVG,
+  antennae: ANTENNAE_SVG,
+  mouseears: MOUSE_EARS_SVG,
+  bearears: BEAR_EARS_SVG,
+  foxeears: FOX_EARS_SVG,
+  piratebandana: PIRATE_BANDANA_SVG,
+  ninjamask: NINJA_MASK_SVG,
+  zorromask: ZORRO_MASK_SVG,
+  banditmask: BANDIT_MASK_SVG,
+  fancymustache: FANCY_MUSTACHE_SVG,
+  muttonchops: MUTTON_CHOPS_SVG,
+  sideburns: SIDEBURNS_SVG,
+  freckles: FRECKLES_SVG,
+  beautymark: BEAUTY_MARK_SVG,
+  blush: BLUSH_SVG,
+  eyebrows: EYEBROWS_SVG,
+  lashes: LASHES_SVG,
+  snowflakes: SNOWFLAKES_SVG,
+  sparkles: SPARKLES_SVG,
+  hearts: HEARTS_SVG,
+  stars: STARS_SVG,
+  confetti: CONFETTI_SVG,
+  vampire: VAMPIRE_SVG,
+  zombie: ZOMBIE_SVG,
+  robot: ROBOT_SVG,
+  cybereye: CYBER_EYE_SVG,
+  third_eye: THIRD_EYE_SVG,
+  eyemask: EYE_MASK_SVG,
+  bandana: BANDANA_SVG,
+  cowboyhat: COWBOY_HAT_SVG,
+  beret: BERET_SVG,
+  beanie: BEANIE_SVG,
+  santa: SANTA_SVG,
+  reindeer: REINDEER_SVG,
+  elfears: ELF_EARS_SVG,
+  witchhat: WITCH_HAT_SVG,
+  pumpkin: PUMPKIN_SVG,
+  ghost: GHOST_SVG,
+  angelwings: ANGEL_WINGS_SVG,
+  demonwings: DEMON_WINGS_SVG,
+  fairywings: FAIRY_WINGS_SVG
 };
 
 // Every filter id offered in the picker must resolve to artwork. Exported
@@ -267,116 +564,157 @@ function getFilterImage(filterId) {
   return img;
 }
 
+const EYEWEAR_FILTERS = new Set(['glasses', 'sunglasses', 'starglasses', 'heartglasses', 'clownglasses', 'roundglasses', 'aviators', 'nerdglasses']);
+const HEADWEAR_FILTERS = new Set([
+  'tophat', 'fedora', 'crown', 'flowercrown', 'catears', 'bunnyears', 'headphones',
+  'piratehat', 'wizardhat', 'partyhat', 'horns', 'halo', 'devilhorns', 'antennae',
+  'mouseears', 'bearears', 'foxears', 'cowboyhat', 'beret', 'beanie', 'santa',
+  'reindeer', 'elfears', 'witchhat'
+]);
+const MOUTH_FILTERS = new Set(['bowtie', 'mustache', 'fancymustache']);
+const PARTICLE_FILTERS = new Set(['snowflakes', 'sparkles', 'hearts', 'stars', 'confetti']);
+const WING_FILTERS = new Set(['angelwings', 'demonwings', 'fairywings']);
+const MASK_FILTERS = new Set(['piratebandana', 'ninjamask', 'zorromask', 'banditmask', 'eyemask', 'bandana']);
+const FACIAL_FILTERS = new Set([
+  'beard', 'goatee', 'muttonchops', 'sideburns', 'freckles', 'beautymark',
+  'blush', 'eyebrows', 'lashes', 'zombie'
+]);
+const SPECIAL_FACE_FILTERS = new Set(['pumpkin', 'ghost', 'robot', 'vampire', 'cybereye', 'third_eye']);
+
 export function drawFilter(ctx, landmarks, filterId, canvasW, canvasH, cover, slotKey) {
-  if (!landmarks || filterId === 'none' || !FILTER_SVGS[filterId]) return;
+  if (!landmarks || landmarks.length < 455 || filterId === 'none' || !FILTER_SVGS[filterId]) return;
 
   const lm = smoothLandmarks(landmarks, slotKey);
   const img = getFilterImage(filterId);
-  if (!img || !img.complete) return;
+  if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return;
 
   const c = cover || { x: 0, y: 0, w: canvasW, h: canvasH };
+  const point = (index) => ({ x: c.x + lm[index].x * c.w, y: c.y + lm[index].y * c.h });
+  const pixelDistance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const pixelAngle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const ratio = img.naturalHeight / img.naturalWidth;
 
-  ctx.save();
+  const leftEye = point(LEFT_EYE_OUTER);
+  const rightEye = point(RIGHT_EYE_OUTER);
+  const leftEyeInner = point(LEFT_EYE_INNER);
+  const forehead = point(FOREHEAD);
+  const nose = point(NOSE_TIP);
+  const chin = point(CHIN);
+  const leftEar = point(LEFT_EAR);
+  const rightEar = point(RIGHT_EAR);
+  const leftMouth = point(LEFT_MOUTH);
+  const rightMouth = point(RIGHT_MOUTH);
+  const eyeWidth = pixelDistance(leftEye, rightEye);
+  const faceWidth = pixelDistance(leftEar, rightEar);
+  const faceHeight = pixelDistance(forehead, chin);
+  const faceCenter = midpoint(forehead, chin);
+  const mouthCenter = midpoint(leftMouth, rightMouth);
+  const faceAngle = pixelAngle(leftEar, rightEar);
 
-  // Eyewear anchors on the eye line itself (outer eye corners), not the
-  // nose bridge: lens optical centers are drawn at the artwork center, so
-  // they land on the eyes instead of floating above them.
-  const EYEWEAR = { glasses: 1.5, sunglasses: 1.6 };
-  // Headwear sits at different heights: crowns float high, fedoras sit on
-  // the head, flower circlets ride the hairline.
-  const HEADWEAR = {
-    tophat: { scale: 1.3, lift: 0.35 },
-    crown: { scale: 1.3, lift: 0.35 },
-    fedora: { scale: 1.25, lift: 0.2 },
-    flowercrown: { scale: 1.1, lift: 0.45 }
+  const drawAsset = ({ center, width, rotation = 0, alpha = 1 }) => {
+    const height = width * ratio;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(center.x, center.y);
+    ctx.rotate(rotation);
+    ctx.drawImage(img, -width / 2, -height / 2, width, height);
+    ctx.restore();
   };
 
-  if (filterId in EYEWEAR) {
-    const leftEye = lm[LEFT_EYE_OUTER];
-    const rightEye = lm[RIGHT_EYE_OUTER];
+  ctx.save();
+  try {
+    if (EYEWEAR_FILTERS.has(filterId)) {
+      const scale = filterId === 'sunglasses' ? 1.6 : 1.5;
+      const center = midpoint(leftEye, rightEye);
+      drawAsset({ center: { x: center.x, y: center.y + eyeWidth * ratio * 0.02 }, width: eyeWidth * scale, rotation: pixelAngle(leftEye, rightEye) });
+      return;
+    }
 
-    const eyeWidth = dist(leftEye, rightEye) * Math.max(c.w, c.h);
-    const imgW = eyeWidth * EYEWEAR[filterId];
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
+    if (filterId === 'monocle') {
+      const center = midpoint(leftEye, leftEyeInner);
+      drawAsset({ center, width: eyeWidth * 1.35, rotation: pixelAngle(leftEye, leftEyeInner) });
+      return;
+    }
 
-    const ang = angle(leftEye, rightEye);
-    const cx = c.x + ((leftEye.x + rightEye.x) / 2) * c.w;
-    const cy = c.y + ((leftEye.y + rightEye.y) / 2) * c.h + imgH * 0.03;
+    if (filterId === 'eyepatch') {
+      drawAsset({ center: leftEye, width: eyeWidth * 1.7, rotation: pixelAngle(leftEye, rightEye), alpha: 0.95 });
+      return;
+    }
 
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
+    if (MOUTH_FILTERS.has(filterId)) {
+      const width = filterId === 'bowtie' ? pixelDistance(leftMouth, rightMouth) * 2.2 : pixelDistance(leftMouth, rightMouth) * 1.45;
+      const center = filterId === 'bowtie'
+        ? { x: chin.x, y: chin.y + faceHeight * 0.08 }
+        : { x: nose.x, y: nose.y + faceHeight * 0.08 };
+      drawAsset({ center, width, rotation: pixelAngle(leftMouth, rightMouth) });
+      return;
+    }
 
-  } else if (filterId in HEADWEAR) {
-    const { scale, lift } = HEADWEAR[filterId];
-    const forehead = lm[FOREHEAD];
-    const leftEar = lm[LEFT_EAR];
-    const rightEar = lm[RIGHT_EAR];
+    if (HEADWEAR_FILTERS.has(filterId)) {
+      const headwear = {
+        tophat: { scale: 1.35, lift: 0.72 },
+        crown: { scale: 1.25, lift: 0.62 },
+        fedora: { scale: 1.3, lift: 0.48 },
+        flowercrown: { scale: 1.1, lift: 0.38 },
+        catears: { scale: 1.2, lift: 0.36 },
+        bunnyears: { scale: 1.2, lift: 0.42 },
+        halo: { scale: 1.05, lift: 0.9 },
+        horns: { scale: 1.15, lift: 0.42 },
+        devilhorns: { scale: 1.15, lift: 0.42 },
+        antennae: { scale: 1.2, lift: 0.38 },
+        reindeer: { scale: 1.35, lift: 0.42 }
+      }[filterId] || { scale: 1.2, lift: 0.38 };
+      drawAsset({ center: { x: forehead.x, y: forehead.y - faceHeight * headwear.lift }, width: faceWidth * headwear.scale, rotation: faceAngle });
+      return;
+    }
 
-    const faceWidth = dist(leftEar, rightEar) * Math.max(c.w, c.h);
-    const imgW = faceWidth * scale;
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
+    if (MASK_FILTERS.has(filterId)) {
+      drawAsset({ center: { x: faceCenter.x, y: faceCenter.y + faceHeight * 0.04 }, width: faceWidth * 1.32, rotation: faceAngle, alpha: 0.94 });
+      return;
+    }
 
-    const cx = c.x + forehead.x * c.w;
-    const cy = c.y + forehead.y * c.h - imgH * lift;
+    if (FACIAL_FILTERS.has(filterId)) {
+      drawAsset({ center: { x: faceCenter.x, y: faceCenter.y + faceHeight * 0.05 }, width: faceWidth * 1.08, rotation: faceAngle, alpha: 0.9 });
+      return;
+    }
 
-    const ang = angle(leftEar, rightEar);
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
+    if (filterId === 'vampire') {
+      drawAsset({ center: mouthCenter, width: faceWidth * 0.8, rotation: faceAngle, alpha: 0.95 });
+      return;
+    }
 
-  } else if (filterId === 'monocle') {
-    // One gold-rimmed lens over a single eye.
-    const outer = lm[LEFT_EYE_OUTER];
-    const inner = lm[LEFT_EYE_INNER];
+    if (filterId === 'robot') {
+      drawAsset({ center: { x: faceCenter.x, y: faceCenter.y - faceHeight * 0.05 }, width: faceWidth * 1.12, rotation: faceAngle, alpha: 0.78 });
+      return;
+    }
 
-    const eyeSize = dist(outer, inner) * Math.max(c.w, c.h);
-    const imgW = eyeSize * 2.6;
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
+    if (filterId === 'cybereye' || filterId === 'third_eye') {
+      const center = filterId === 'third_eye'
+        ? { x: forehead.x, y: forehead.y + faceHeight * 0.12 }
+        : midpoint(leftEye, rightEye);
+      drawAsset({ center, width: faceWidth * (filterId === 'third_eye' ? 0.55 : 0.42), rotation: faceAngle, alpha: 0.92 });
+      return;
+    }
 
-    const ang = angle(outer, inner);
-    const cx = c.x + ((outer.x + inner.x) / 2) * c.w;
-    const cy = c.y + ((outer.y + inner.y) / 2) * c.h;
+    if (PARTICLE_FILTERS.has(filterId)) {
+      drawAsset({ center: { x: faceCenter.x, y: faceCenter.y - faceHeight * 0.08 }, width: faceWidth * 1.5, rotation: faceAngle, alpha: 0.7 });
+      return;
+    }
 
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
+    if (WING_FILTERS.has(filterId)) {
+      drawAsset({ center: { x: faceCenter.x, y: faceCenter.y + faceHeight * 0.2 }, width: faceWidth * 2.25, rotation: faceAngle, alpha: 0.62 });
+      return;
+    }
 
-  } else if (filterId === 'bowtie') {
-    // Below the chin, scaled to the mouth.
-    const chin = lm[CHIN];
-    const leftMouth = lm[LEFT_MOUTH];
-    const rightMouth = lm[RIGHT_MOUTH];
+    if (SPECIAL_FACE_FILTERS.has(filterId)) {
+      drawAsset({ center: faceCenter, width: faceWidth * 1.18, rotation: faceAngle, alpha: 0.9 });
+      return;
+    }
 
-    const mouthWidth = dist(leftMouth, rightMouth) * Math.max(c.w, c.h);
-    const imgW = mouthWidth * 2.4;
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
-
-    const ang = angle(leftMouth, rightMouth);
-    const cx = c.x + chin.x * c.w;
-    const cy = c.y + chin.y * c.h + imgH * 0.75;
-
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
-
-  } else if (filterId === 'mustache') {
-    const noseTip = lm[NOSE_TIP];
-    const leftMouth = lm[LEFT_MOUTH];
-    const rightMouth = lm[RIGHT_MOUTH];
-
-    const mouthWidth = dist(leftMouth, rightMouth) * Math.max(c.w, c.h);
-    const imgW = mouthWidth * 1.4;
-    const imgH = imgW * (img.naturalHeight / img.naturalWidth);
-
-    const ang = angle(leftMouth, rightMouth);
-    const cx = c.x + noseTip.x * c.w + imgH * 0.1;
-    const cy = c.y + noseTip.y * c.h + imgH * 0.15;
-
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.drawImage(img, -imgW / 2, -imgH / 2, imgW, imgH);
+    // Unknown future filter IDs still receive a stable, face-relative anchor.
+    drawAsset({ center: faceCenter, width: faceWidth * 1.1, rotation: faceAngle, alpha: 0.85 });
+  } finally {
+    ctx.restore();
   }
-
-  ctx.restore();
 }

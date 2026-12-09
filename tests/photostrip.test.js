@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STRIP_ORIENTATIONS,
+  STRIP_THEMES,
+  computeStripGeometry,
+  drawCoverInto,
+  getLayoutDescriptor
+} from '../src/photostrip.js';
+
+function assertNoCellCollisions(geometry) {
+  for (let i = 0; i < geometry.cells.length; i++) {
+    const a = geometry.cells[i];
+    assert.ok(a.x >= 0 && a.y >= 0);
+    assert.ok(a.x + a.w <= geometry.canvasW);
+    assert.ok(a.y + a.h <= geometry.canvasH);
+    for (let j = i + 1; j < geometry.cells.length; j++) {
+      const b = geometry.cells[j];
+      const separated = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+      assert.ok(separated, `cells ${i} and ${j} overlap`);
+    }
+  }
+}
+
+test('STRIP_THEMES has required color themes and defaults', () => {
+  assert.ok(Array.isArray(STRIP_THEMES));
+  assert.ok(STRIP_THEMES.length >= 3);
+  const whiteTheme = STRIP_THEMES.find((t) => t.id === 'white');
+  assert.ok(whiteTheme);
+  assert.equal(whiteTheme.bg, '#ffffff');
+});
+
+test('orientation choices are explicit and complete', () => {
+  assert.deepEqual(STRIP_ORIENTATIONS.map((item) => item.id), ['vertical', 'horizontal']);
+});
+
+test('3x2 layout creates two collision-free rows', () => {
+  const geometry = computeStripGeometry(6, '3x2');
+  assert.equal(geometry.cells.length, 6);
+  assert.equal(new Set(geometry.cells.map((cell) => cell.y)).size, 2);
+  assert.equal(new Set(geometry.cells.map((cell) => cell.x)).size, 3);
+  assertNoCellCollisions(geometry);
+});
+
+test('horizontal layouts keep every frame on one row with a real gutter', () => {
+  for (const layout of ['4x1', 'horizontal']) {
+    const geometry = computeStripGeometry(4, layout);
+    assert.equal(geometry.cells.length, 4);
+    assert.equal(new Set(geometry.cells.map((cell) => cell.y)).size, 1);
+    for (let i = 1; i < geometry.cells.length; i++) {
+      const gutter = geometry.cells[i].x - (geometry.cells[i - 1].x + geometry.cells[i - 1].w);
+      assert.ok(gutter >= 20, `${layout} gutter is too small: ${gutter}`);
+    }
+    assertNoCellCollisions(geometry);
+  }
+});
+
+test('unknown layout ids fall back safely to a vertical strip', () => {
+  assert.equal(getLayoutDescriptor('does-not-exist').id, 'vertical');
+  assert.equal(computeStripGeometry(2, 'does-not-exist').cells.length, 2);
+});
+
+test('strip themes include structural designs, not only color swaps', () => {
+  const designs = new Set(STRIP_THEMES.map((theme) => theme.design));
+  for (const design of ['film', 'ticket', 'editorial']) {
+    assert.ok(designs.has(design), `missing ${design} strip design`);
+  }
+});
+
+test('drawCoverInto clips cover-fit media to its cell', () => {
+  const calls = [];
+  const ctx = {
+    save() { calls.push('save'); },
+    beginPath() { calls.push('beginPath'); },
+    rect(...args) { calls.push(['rect', ...args]); },
+    clip() { calls.push('clip'); },
+    drawImage(...args) { calls.push(['drawImage', ...args]); },
+    restore() { calls.push('restore'); }
+  };
+  drawCoverInto(ctx, { width: 200, height: 100 }, { x: 10, y: 20, w: 100, h: 100 });
+  assert.deepEqual(calls.slice(0, 4), ['save', 'beginPath', ['rect', 10, 20, 100, 100], 'clip']);
+  assert.equal(calls.at(-1), 'restore');
+});

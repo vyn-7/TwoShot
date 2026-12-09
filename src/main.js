@@ -2,8 +2,9 @@ import './style.css';
 import { getBrowserId } from './browser-id.js';
 import { ICONS } from './icons.js';
 
-// Theme toggle (mirrors room.js; the inline head script applies the stored
-// theme before first paint, this only handles the button).
+// ---- Theme ---------------------------------------------------------------
+// The inline head script applies the stored theme before first paint; this
+// only owns the toggle button.
 const themeToggle = document.getElementById('theme-toggle');
 function renderThemeToggle() {
   if (!themeToggle) return;
@@ -23,9 +24,59 @@ themeToggle?.addEventListener('click', () => {
 });
 renderThemeToggle();
 
+// ---- Entry tabs ----------------------------------------------------------
+const hostTab = document.getElementById('tab-host');
+const joinTab = document.getElementById('tab-join');
+const hostPanel = document.getElementById('host-panel');
+const joinPanel = document.getElementById('join-panel');
 const messageEl = document.getElementById('message');
 
-// Keep room codes uppercase + URL-safe as the user types
+function selectTab(name, { focus = false } = {}) {
+  const isHost = name !== 'join';
+  hostTab?.setAttribute('aria-selected', String(isHost));
+  joinTab?.setAttribute('aria-selected', String(!isHost));
+  hostTab?.classList.toggle('is-active', isHost);
+  joinTab?.classList.toggle('is-active', !isHost);
+  hostPanel?.classList.toggle('hidden', !isHost);
+  joinPanel?.classList.toggle('hidden', isHost);
+  if (focus) {
+    document.getElementById(isHost ? 'create-passcode' : 'join-room-id')?.focus();
+  }
+}
+
+hostTab?.addEventListener('click', () => selectTab('host'));
+joinTab?.addEventListener('click', () => selectTab('join'));
+
+for (const tab of [hostTab, joinTab]) {
+  tab?.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next = tab === hostTab ? joinTab : hostTab;
+    next?.focus();
+    selectTab(next === hostTab ? 'host' : 'join');
+  });
+}
+
+// Hero CTAs open the matching tab and move focus to its first field.
+for (const trigger of document.querySelectorAll('[data-open-tab]')) {
+  trigger.addEventListener('click', () => {
+    const name = trigger.getAttribute('data-open-tab');
+    selectTab(name, { focus: false });
+    // Let the anchor scroll land first, then focus without a second jump.
+    setTimeout(() => selectTab(name, { focus: true }), 380);
+  });
+}
+
+// A room URL shared as /?room=K7M2XQ opens the join tab with the code filled.
+const params = new URLSearchParams(window.location.search);
+const sharedRoom = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+if (sharedRoom) {
+  const roomInput = document.getElementById('join-room-id');
+  if (roomInput) roomInput.value = sharedRoom.slice(0, 12);
+  selectTab('join');
+}
+
+// Keep room codes uppercase + URL-safe as the user types.
 document.getElementById('join-room-id')?.addEventListener('input', (e) => {
   const el = e.target;
   const start = el.selectionStart;
@@ -34,11 +85,13 @@ document.getElementById('join-room-id')?.addEventListener('input', (e) => {
 });
 
 function showMessage(text, isError = false) {
+  if (!messageEl) return;
   messageEl.textContent = text;
   messageEl.classList.toggle('error', isError);
 }
 
 function setLoading(btn, disabled) {
+  if (!btn) return;
   btn.disabled = disabled;
 }
 
@@ -55,14 +108,36 @@ async function postJson(url, body) {
   return data;
 }
 
-document.getElementById('create-form').addEventListener('submit', async (e) => {
+// ---- Passcode suggestion -------------------------------------------------
+// Memorable, easy to say out loud, hard to confuse with another word. The
+// room passcode is a shared secret, not a password manager entry.
+const ADJECTIVES = ['amber', 'velvet', 'quiet', 'sunny', 'paper', 'silver', 'little', 'warm', 'soft', 'brave', 'mellow', 'rosy'];
+const NOUNS = ['otter', 'camera', 'peach', 'window', 'comet', 'meadow', 'signal', 'marble', 'finch', 'harbor', 'pocket', 'lantern'];
+
+document.getElementById('suggest-passcode')?.addEventListener('click', () => {
+  const input = document.getElementById('create-passcode');
+  if (!input) return;
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const n = String(10 + Math.floor(Math.random() * 89));
+  input.value = `${pick(ADJECTIVES)}-${pick(NOUNS)}-${n}`;
+  input.type = 'text';
+  input.focus();
+  input.select();
+  showMessage('Passcode ready. Share it with your guest when you send the room code.');
+});
+
+// ---- Create a room -------------------------------------------------------
+document.getElementById('create-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('create-btn');
   const passcode = document.getElementById('create-passcode').value;
   setLoading(btn, true);
-  showMessage('Creating room…');
+  showMessage('Opening the booth…');
   try {
-    const { roomId, hostToken } = await postJson('/api/room/create', { passcode, fp: getBrowserId() });
+    const { roomId, hostToken } = await postJson('/api/room/create', {
+      passcode,
+      fp: getBrowserId()
+    });
     sessionStorage.setItem('photobooth:passcode', passcode);
     // Proof of hosthood for /api/room/start-capture. Session-scoped by
     // design: a new tab means a new session, and the token never appears
@@ -75,15 +150,20 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
   }
 });
 
-document.getElementById('join-form').addEventListener('submit', async (e) => {
+// ---- Join a room ---------------------------------------------------------
+document.getElementById('join-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('join-btn');
   const roomId = document.getElementById('join-room-id').value.trim().toUpperCase();
   const passcode = document.getElementById('join-passcode').value;
   setLoading(btn, true);
-  showMessage('Joining room…');
+  showMessage('Joining the booth…');
   try {
-    const { guestToken } = await postJson('/api/room/join', { roomId, passcode, fp: getBrowserId() });
+    const { guestToken } = await postJson('/api/room/join', {
+      roomId,
+      passcode,
+      fp: getBrowserId()
+    });
     sessionStorage.setItem('photobooth:passcode', passcode);
     if (guestToken) sessionStorage.setItem('photobooth:guestToken', guestToken);
     window.location.href = `/room.html?room=${encodeURIComponent(roomId)}&role=guest`;

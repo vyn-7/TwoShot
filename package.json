@@ -1,7 +1,7 @@
 {
-  "name": "online-photobooth",
+  "name": "two-shot",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": "22.x"
@@ -20,5 +20,17 @@
   },
   "devDependencies": {
     "vite": "^5.4.11"
-  }
+  },
+  "description": "Two Shot \u2014 a free, private online photobooth for two. Synchronized countdown, shared background, one strip. No accounts, nothing stored.",
+  "license": "MIT",
+  "keywords": [
+    "photobooth",
+    "online-photobooth",
+    "webrtc",
+    "mediapipe",
+    "supabase",
+    "photo-strip",
+    "privacy",
+    "two-person"
+  ]
 }

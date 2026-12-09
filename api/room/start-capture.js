@@ -1,6 +1,6 @@
 import { getClientIp, rateLimit } from '../_lib/ratelimit.js';
 import { getServiceClient } from '../_lib/db.js';
-import { isExpired, sanitizeBrowserId, verifyToken } from '../_lib/util.js';
+import { isExpired, verifyToken } from '../_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,9 +8,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const { roomId, hostToken, fp } = req.body ?? {};
-  const browserId = sanitizeBrowserId(fp);
-  const clientKey = browserId ? `${getClientIp(req)}:${browserId}` : getClientIp(req);
+  const { roomId, hostToken } = req.body ?? {};
+  // Only the edge-resolved address keys the bucket. The host token is the
+  // authorization proof; a caller-supplied fingerprint is not.
+  const clientKey = getClientIp(req);
   const limit = await rateLimit('room/start-capture', clientKey);
   if (!limit.ok) {
     return res.status(limit.status).json({ error: limit.error });
@@ -61,17 +62,33 @@ export default async function handler(req, res) {
     }
 
     // Sync lead so the Realtime propagation reaches the guest before the
-    // first countdown ends. 3s is ample (propagation is typically well
-    // under a second); the client holds the "Get ready" title with no
-    // number during the lead, so every shot's numbered run stays an even
-    // 10..1 regardless of this buffer.
+    // first countdown ends. Clients hold "Get ready" through this lead.
     const startAt = Date.now() + 3000;
-    const { error: updateError } = await db
-      .from('rooms')
-      .update({ capture_starts_at: new Date(startAt).toISOString() })
-      .eq('id', roomId);
+    const startIso = new Date(startAt).toISOString();
+
+    // Compare-and-set on the value we just read: two nearly simultaneous
+    // starts cannot both win, and a retake (past timestamp) is still
+    // allowed because it replaces the old value.
+    let update = db.from('rooms').update({ capture_starts_at: startIso }).eq('id', roomId);
+    update = room.capture_starts_at
+      ? update.eq('capture_starts_at', room.capture_starts_at)
+      : update.is('capture_starts_at', null);
+    const { data: claimedStart, error: updateError } = await update.select('id');
 
     if (updateError) throw updateError;
+
+    if (!claimedStart || claimedStart.length === 0) {
+      const { data: current } = await db
+        .from('rooms')
+        .select('capture_starts_at')
+        .eq('id', roomId)
+        .maybeSingle();
+      const existing = new Date(current?.capture_starts_at ?? '').getTime();
+      if (Number.isFinite(existing) && existing > Date.now() - 1000) {
+        return res.status(200).json({ startAt: existing });
+      }
+      return res.status(409).json({ error: 'The countdown is already changing. Try again.' });
+    }
 
     return res.status(200).json({ startAt });
   } catch (err) {

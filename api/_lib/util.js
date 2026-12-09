@@ -26,7 +26,22 @@ export function validatePasscode(passcode) {
   return null;
 }
 
+// Passcodes and role tokens are stored server-side, and the rooms row is
+// readable by the browsers that hold the anon key. A leaked scrypt hash of a
+// short spoken passcode is cheap to crack offline, so production hashes use
+// HMAC-SHA256 with a server-only pepper. The pepper reuses the service-role
+// key when no dedicated PASSCODE_PEPPER is configured; scrypt remains as the
+// local/test fallback and as verification support for already-issued rows.
+function passcodePepper() {
+  return process.env.PASSCODE_PEPPER || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+}
+
 export function hashPasscode(passcode) {
+  const pepper = passcodePepper();
+  if (pepper) {
+    const digest = crypto.createHmac('sha256', pepper).update(passcode).digest('hex');
+    return `hmac-sha256$${digest}`;
+  }
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto
     .scryptSync(passcode, salt, 32, { N: 16384, r: 8, p: 1 })
@@ -34,8 +49,7 @@ export function hashPasscode(passcode) {
   return `scrypt$${salt}$${hash}`;
 }
 
-export function verifyPasscode(passcode, stored) {
-  if (typeof stored !== 'string') return false;
+function verifyScrypt(passcode, stored) {
   const parts = stored.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
   const [, salt, expected] = parts;
@@ -45,20 +59,57 @@ export function verifyPasscode(passcode, stored) {
   return crypto.timingSafeEqual(actual, expectedBuf);
 }
 
-// Opaque role tokens (host/guest) issued at create/join time. Compared in
-// constant time like passcodes — they gate the host-only start-capture
-// endpoint, so a guest holding the shared passcode still can't trigger it
-// from a forged ?role=host URL.
+export function verifyPasscode(passcode, stored) {
+  if (typeof passcode !== 'string' || typeof stored !== 'string') return false;
+  // Never run the KDF for oversized input: the join endpoint is anonymous.
+  if (passcode.length > MAX_PASSCODE_LENGTH) return false;
+
+  if (stored.startsWith('hmac-sha256$')) {
+    const pepper = passcodePepper();
+    if (!pepper) return false;
+    const expected = Buffer.from(stored.slice('hmac-sha256$'.length), 'hex');
+    const actual = crypto.createHmac('sha256', pepper).update(passcode).digest();
+    if (expected.length !== actual.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  }
+  return verifyScrypt(passcode, stored);
+}
+
+// Opaque role tokens (host/guest) issued at create/join time. Only their
+// SHA-256 digest is stored: the raw token is returned once to the browser
+// and never appears in a Realtime row payload. Verification stays in
+// constant time. Raw legacy rows still verify until their 2h TTL expires.
 export function generateToken() {
   return crypto.randomUUID();
 }
 
+export function hashToken(token) {
+  return `sha256$${crypto.createHash('sha256').update(token).digest('hex')}`;
+}
+
 export function verifyToken(provided, stored) {
   if (typeof provided !== 'string' || typeof stored !== 'string') return false;
+  if (provided.length > 256 || stored.length > 256) return false;
+
+  if (stored.startsWith('sha256$')) {
+    const expected = Buffer.from(stored.slice('sha256$'.length), 'hex');
+    const actual = crypto.createHash('sha256').update(provided).digest();
+    if (expected.length !== actual.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  }
+
   const a = Buffer.from(provided, 'utf8');
   const b = Buffer.from(stored, 'utf8');
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+export function timingSafeEqualString(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const left = Buffer.from(a, 'utf8');
+  const right = Buffer.from(b, 'utf8');
+  if (left.length !== right.length) return false;
+  return crypto.timingSafeEqual(left, right);
 }
 
 // Per-browser rate-limit identity (Phase 10). The browser mints a random

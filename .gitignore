@@ -1,40 +1,69 @@
-# Dependencies
+# ── Dependencies ──────────────────────────────────────────────
 node_modules/
+
+# ── Build output ──────────────────────────────────────────────
+dist/
+.vercel/
+
+# ── Secrets (never commit) ────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── Local dev certificates (mkcert) ───────────────────────────
+*-key.pem
+*-cert.pem
+
+# ── Database artifacts (schema documented in README) ──────────
+schema.sql
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Logs & OS noise ───────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+
+# ── Tooling caches ────────────────────────────────────────────
+.cache/
+.turbo/
+.playwright-mcp/
+/playwright-report/
+coverage/
+.code-review-graph/
+
+# ── Editor ────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── Local agent/tooling config ────────────────────────────────
+opencode.json
 .npmrc
 .nvmrc
 
-# Build output
-dist/
-
-# Secrets
-.env
-.env.local
-.env.*.local
-*.pem
-*.key
-
-# Playwright
-/playwright-report
-.playwright-mcp
-
-# Tests
-tests/
-
-# OpenCode
-opencode.json
-
-# Database
-schema.sql
-
-# Documentation
+# ── Private project docs (kept local by design) ───────────────
 AGENTS.md
-PROJECT_PLAN.md
 DESIGN.md
 SECURITY.md
+PROJECT_PLAN.md
+AUDIT_BACKLOG.md
 
-# Vercel
-.vercel
-
-# Logs / OS noise
-*.log
-.DS_Store
+# ── Media / debug dumps ───────────────────────────────────────
+*.mp4
+*.webm
+*.mov
+screenshots/
+tmp/
+scratch/

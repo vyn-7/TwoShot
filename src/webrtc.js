@@ -1,4 +1,5 @@
 import { createDataChannelManager } from './datachannel.js';
+import { openJson, sealJson } from './signal-crypto.js';
 
 export const ICE_CONFIG = {
   iceServers: [
@@ -63,6 +64,7 @@ export function hasLiveMic(stream) {
 // ICE candidates can arrive before setRemoteDescription() finishes; applying
 // them early throws. Queue them until the remote description is set.
 export function createCandidateQueue() {
+  const MAX_PENDING = 64;
   let pending = [];
   let ready = false;
   let pc = null;
@@ -81,6 +83,10 @@ export function createCandidateQueue() {
     },
     add(candidate) {
       if (!ready || !pc) {
+        // ICE trickle is bounded work. A peer holding the passcode could
+        // otherwise keep the queue growing while no remote description is
+        // ever applied.
+        if (pending.length >= MAX_PENDING) pending.shift();
         pending.push(candidate);
         return false;
       }
@@ -293,7 +299,9 @@ async function fetchRoomRow(supabase, roomId, columns) {
   return data ?? null;
 }
 
-export async function hostConnect(supabase, roomId, localStream, callbacks) {
+export async function hostConnect(supabase, roomId, localStream, callbacks, options = {}) {
+  const signalKey = options.signalKey;
+  if (!signalKey) throw new Error('Private signaling key missing.');
   const pc = new RTCPeerConnection(ICE_CONFIG);
   const { queue, monitor } = setupPeerConnection(pc, localStream, callbacks);
   const unsubs = [];
@@ -313,21 +321,26 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
     const channel = await subscribeIceChannel(supabase, roomId);
 
     channel.on('broadcast', { event: 'answer' }, ({ payload }) => {
-      applyAnswer(payload);
+      openJson(signalKey, payload).then(applyAnswer).catch(() => {
+        // A payload we cannot decrypt belongs to someone without the
+        // passcode. Drop it silently; never fall back to plaintext.
+      });
     });
     channel.on('broadcast', { event: 'ice-guest' }, ({ payload }) => {
-      queue.add(payload);
+      openJson(signalKey, payload)
+        .then((candidate) => queue.add(candidate))
+        .catch(() => {});
     });
 
     pc.onicecandidate = (event) => {
       if (!disposed && event.candidate && channel) {
-        channel.send({
-          type: 'broadcast',
-          event: 'ice-host',
-          payload: event.candidate.toJSON()
-        }).catch((err) => {
-          console.warn('Host ICE broadcast send failed:', err?.message);
-        });
+        sealJson(signalKey, event.candidate.toJSON())
+          .then((payload) =>
+            channel.send({ type: 'broadcast', event: 'ice-host', payload })
+          )
+          .catch((err) => {
+            console.warn('Host ICE broadcast send failed:', err?.message);
+          });
       }
     };
 
@@ -338,11 +351,11 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         monitor.arm();
-        const sdpJson = JSON.stringify({ type: offer.type, sdp: offer.sdp });
+        const sealed = await sealJson(signalKey, { type: offer.type, sdp: offer.sdp });
         // Persist first so a guest that just joined can select it, then
         // broadcast for the already-subscribed peer.
-        await supabase.from('rooms').update({ offer_sdp: sdpJson }).eq('id', roomId);
-        await channel.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
+        await supabase.from('rooms').update({ offer_sdp: sealed }).eq('id', roomId);
+        await channel.send({ type: 'broadcast', event: 'offer', payload: sealed });
       } catch (err) {
         callbacks.onError?.(err);
       }
@@ -364,7 +377,7 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
       // that must not block answer delivery.
       if (room.guest_joined) startOffer();
       if (room.answer_sdp && !answerApplied) {
-        try { applyAnswer(JSON.parse(room.answer_sdp)); } catch { /* ignore bad sdp */ }
+        openJson(signalKey, room.answer_sdp).then(applyAnswer).catch(() => {});
       }
     }));
 
@@ -388,7 +401,9 @@ export async function hostConnect(supabase, roomId, localStream, callbacks) {
   }
 }
 
-export async function guestConnect(supabase, roomId, localStream, callbacks) {
+export async function guestConnect(supabase, roomId, localStream, callbacks, options = {}) {
+  const signalKey = options.signalKey;
+  if (!signalKey) throw new Error('Private signaling key missing.');
   const pc = new RTCPeerConnection(ICE_CONFIG);
   const { queue, monitor } = setupPeerConnection(pc, localStream, callbacks);
   let answered = false;
@@ -411,21 +426,25 @@ export async function guestConnect(supabase, roomId, localStream, callbacks) {
     const channel = await subscribeIceChannel(supabase, roomId);
 
     channel.on('broadcast', { event: 'offer' }, ({ payload }) => {
-      acceptOffer(payload);
+      openJson(signalKey, payload).then(acceptOffer).catch(() => {
+        // Plaintext or foreign-key payloads never reach setRemoteDescription.
+      });
     });
     channel.on('broadcast', { event: 'ice-host' }, ({ payload }) => {
-      queue.add(payload);
+      openJson(signalKey, payload)
+        .then((candidate) => queue.add(candidate))
+        .catch(() => {});
     });
 
     pc.onicecandidate = (event) => {
       if (!disposed && event.candidate) {
-        channel.send({
-          type: 'broadcast',
-          event: 'ice-guest',
-          payload: event.candidate.toJSON()
-        }).catch((err) => {
-          console.warn('Guest ICE broadcast send failed:', err?.message);
-        });
+        sealJson(signalKey, event.candidate.toJSON())
+          .then((payload) =>
+            channel.send({ type: 'broadcast', event: 'ice-guest', payload })
+          )
+          .catch((err) => {
+            console.warn('Guest ICE broadcast send failed:', err?.message);
+          });
       }
     };
 
@@ -439,9 +458,9 @@ export async function guestConnect(supabase, roomId, localStream, callbacks) {
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         monitor.arm();
-        const sdpJson = JSON.stringify({ type: answer.type, sdp: answer.sdp });
-        await supabase.from('rooms').update({ answer_sdp: sdpJson }).eq('id', roomId);
-        await channel.send({ type: 'broadcast', event: 'answer', payload: { type: answer.type, sdp: answer.sdp } });
+        const sealed = await sealJson(signalKey, { type: answer.type, sdp: answer.sdp });
+        await supabase.from('rooms').update({ answer_sdp: sealed }).eq('id', roomId);
+        await channel.send({ type: 'broadcast', event: 'answer', payload: sealed });
       } catch (err) {
         answered = false;
         callbacks.onError?.(err);
@@ -450,14 +469,14 @@ export async function guestConnect(supabase, roomId, localStream, callbacks) {
 
     const unsubRow = subscribeRoomRow(supabase, roomId, (room) => {
       if (room.offer_sdp && !answered) {
-        try { acceptOffer(JSON.parse(room.offer_sdp)); } catch { /* ignore bad sdp */ }
+        openJson(signalKey, room.offer_sdp).then(acceptOffer).catch(() => {});
       }
     });
 
     // In case the offer was written before this subscription went live.
     const room = await fetchRoomRow(supabase, roomId, 'offer_sdp');
     if (room?.offer_sdp) {
-      try { acceptOffer(JSON.parse(room.offer_sdp)); } catch { /* ignore bad sdp */ }
+      openJson(signalKey, room.offer_sdp).then(acceptOffer).catch(() => {});
     }
 
     return function dispose() {

@@ -25,6 +25,7 @@ const API_DIR = join(ROOT, 'api');
 const ROUTES = {
   'POST /api/room/create': () => import(join(API_DIR, 'room/create.js')),
   'POST /api/room/join': () => import(join(API_DIR, 'room/join.js')),
+  'POST /api/room/authorize': () => import(join(API_DIR, 'room/authorize.js')),
   'POST /api/room/start-capture': () => import(join(API_DIR, 'room/start-capture.js')),
   'GET /api/cleanup': () => import(join(API_DIR, 'cleanup.js')),
 };

@@ -9,6 +9,7 @@ function upstashConfig() {
 export const RATE_LIMITS = {
   'room/create': { limit: 5, windowSec: 60 * 60 },
   'room/join': { limit: 20, windowSec: 15 * 60 },
+  'room/authorize': { limit: 120, windowSec: 15 * 60 },
   'room/start-capture': { limit: 10, windowSec: 15 * 60 },
   cleanup: { limit: 10, windowSec: 60 * 60 }
 };
@@ -17,12 +18,20 @@ function configured() {
   return Boolean(upstashConfig());
 }
 
+// Vercel sits in front of the function, so the trustworthy client address is
+// the one its edge appended (the last XFF entry), not a value the caller can
+// put at the front of the header. x-real-ip is preferred when present.
 export function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) {
-    return fwd.split(',')[0].trim();
+  const real = req.headers?.['x-real-ip'];
+  if (typeof real === 'string' && real.trim()) {
+    return real.trim().slice(0, 64);
   }
-  return req.headers['x-real-ip'] || 'unknown';
+  const fwd = req.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length > 0) {
+    const parts = fwd.split(',').map((part) => part.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1].slice(0, 64);
+  }
+  return 'unknown';
 }
 
 export async function rateLimit(bucket, identifier) {
@@ -36,10 +45,11 @@ export async function rateLimit(bucket, identifier) {
     return { ok: true };
   }
 
-  const { limit, windowSec } = RATE_LIMITS[bucket];
-  if (!limit) return { ok: true };
+  const config = RATE_LIMITS[bucket];
+  if (!config) return { ok: true };
+  const { limit, windowSec } = config;
 
-  const key = `rl:${bucket}:${identifier}`;
+  const key = `rl:${bucket}:${String(identifier).slice(0, 160)}`;
   const cfg = upstashConfig();
   try {
     const res = await fetch(`${cfg.url}/pipeline`, {

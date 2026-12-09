@@ -1,5 +1,6 @@
 import { getServiceClient } from './_lib/db.js';
 import { getClientIp, rateLimit } from './_lib/ratelimit.js';
+import { timingSafeEqualString } from './_lib/util.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -17,7 +18,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'CRON_SECRET is not configured.' });
   }
   const auth = req.headers.authorization;
-  if (auth !== `Bearer ${secret}`) {
+  if (!timingSafeEqualString(auth ?? '', `Bearer ${secret}`)) {
     return res.status(401).json({ error: 'Unauthorized.' });
   }
 

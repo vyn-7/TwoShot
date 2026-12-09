@@ -145,6 +145,7 @@ export async function generateRecapVideo({
   themeId = 'white',
   caption = '',
   layoutType = 'vertical',
+  orientation = 'vertical',
   slotMs = 10000
 }, onProgress) {
   if (!isRecapSupported()) {
@@ -157,7 +158,9 @@ export async function generateRecapVideo({
 
   const count = order.length;
   const theme = STRIP_THEMES.find((t) => t.id === themeId) || STRIP_THEMES[0];
-  const geometry = computeStripGeometry(count, layoutType);
+  // Override layout for horizontal orientation
+  const effectiveLayout = orientation === 'horizontal' ? { id: 'horizontal', cols: 0, rows: 1 } : layoutType;
+  const geometry = computeStripGeometry(count, effectiveLayout);
   const footerText = stripFooterText(caption);
 
   // Still photos double as explicit fallbacks for missing clips.
