@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -6,10 +6,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 3000,
-    https: {
-      key: readFileSync('192.168.1.22+2-key.pem'),
-      cert: readFileSync('192.168.1.22+2.pem')
-    },
+    https: existsSync('192.168.1.22+2-key.pem') && existsSync('192.168.1.22+2.pem')
+      ? {
+          key: readFileSync('192.168.1.22+2-key.pem'),
+          cert: readFileSync('192.168.1.22+2.pem')
+        }
+      : false,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3001',
