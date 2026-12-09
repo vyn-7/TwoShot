@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 
 // Ensure the rate limiter's non-production skip path is active (no Upstash
 // credentials in unit tests) and we're not seen as a Vercel production run.
-delete process.env.UPSTASH_REDIS_REST_URL;
-delete process.env.UPSTASH_REDIS_REST_TOKEN;
 delete process.env.VERCEL_ENV;
 
 function mockRes() {

@@ -3,17 +3,38 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sanitizeBrowserId } from '../api/_lib/util.js';
 
-// Run the limiter against a stubbed Upstash REST API so we can assert the
-// exact Redis key, including the per-browser segment.
-process.env.UPSTASH_REDIS_REST_URL = 'https://test.upstash.io';
-process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+// Run the limiter against a stubbed Supabase RPC so we can assert the exact
+// rate-limit key, including the per-browser segment. The limiter now lives in
+// Postgres (`consume_rate_limit` RPC via the service-role client) — there is
+// no Upstash/Redis dependency anymore.
+process.env.SUPABASE_URL = 'https://test.supabase.co';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
 delete process.env.VERCEL_ENV;
 
-let lastKey = null;
-let nextCount = '1';
-globalThis.fetch = async (_url, opts) => {
-  lastKey = JSON.parse(opts.body)[0][1];
-  return { ok: true, json: async () => [{ result: nextCount }, { result: 'OK' }] };
+// supabase-js needs a WebSocket impl in Node <22+ws; provide a stub.
+// The DB client is created lazily by getServiceClient(), so we stub fetch
+// before importing ratelimit.js and capture the RPC payload.
+globalThis.WebSocket = class {
+  constructor() { this.readyState = 1; }
+  addEventListener() {}
+  removeEventListener() {}
+  close() {}
+  send() {}
+};
+
+let lastRpc = null;
+let nextCount = 1;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, opts) => {
+  const u = String(url);
+  if (u.includes('/rpc/consume_rate_limit')) {
+    lastRpc = JSON.parse(opts.body);
+    return new Response(JSON.stringify(nextCount), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+  return realFetch(url, opts);
 };
 
 test('sanitizeBrowserId accepts random IDs and rejects anything else', () => {
@@ -29,19 +50,21 @@ test('sanitizeBrowserId accepts random IDs and rejects anything else', () => {
   assert.equal(sanitizeBrowserId(12345), null);
 });
 
-test('rateLimit mixes the browser ID into the Redis key', async () => {
+test('rateLimit mixes the browser ID into the limiter key', async () => {
   const { rateLimit } = await import('../api/_lib/ratelimit.js');
-  nextCount = '1';
+  nextCount = 1;
   const res = await rateLimit('room/create', '1.2.3.4:fp-abc-123_XYZ');
   assert.equal(res.ok, true);
-  assert.equal(lastKey, 'rl:room/create:1.2.3.4:fp-abc-123_XYZ');
+  assert.equal(lastRpc.p_key, 'rl:room/create:1.2.3.4:fp-abc-123_XYZ');
+  assert.equal(lastRpc.p_limit, 5);
+  assert.equal(lastRpc.p_window_sec, 3600);
 });
 
 test('rateLimit rejects over-limit counts with 429', async () => {
   const { rateLimit } = await import('../api/_lib/ratelimit.js');
-  nextCount = '99';
+  nextCount = 99;
   const res = await rateLimit('room/create', '1.2.3.4:somebrowserid123');
   assert.equal(res.ok, false);
   assert.equal(res.status, 429);
-  nextCount = '1';
+  nextCount = 1;
 });

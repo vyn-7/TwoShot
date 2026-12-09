@@ -63,7 +63,7 @@ It's a deliberate statement about who owns a photo: the file is yours, it needs 
 - **Afterglow keepsake** — the offline HTML darkroom described above.
 - **Passcode-locked rooms** — the room passcode is the one secret both sides share; it derives an AES-GCM key (PBKDF2, room-bound salt) that seals **all SDP/ICE signaling**. Anyone subscribing to the public Broadcast channel without the passcode sees ciphertext only, and forged plaintext is rejected — never downgraded.
 - **Server-issued roles** — host/guest tokens issued by the serverless API, proven again at `/api/room/authorize` before the booth opens; roles come from `?role=` never trusted on their own.
-- **Abuse controls** — Upstash rate limits on every public endpoint, uniform error responses (no room/passcode oracle), hourly cron cleanup of expired rooms.
+- **Abuse controls** — Postgres-backed atomic rate limits (Supabase `consume_rate_limit` RPC) on every public endpoint — no external Redis to pay for or go down, uniform error responses (no room/passcode oracle), hourly cron cleanup of expired rooms.
 - **Zero cost, zero tracking** — Vite + Vercel Serverless + Supabase free tiers. No paid services, no billing info, no analytics.
 
 ## How it works
@@ -95,7 +95,7 @@ Trust boundaries are enforced server-side where the resource lives: passcode che
 | Segmentation & filters | `@mediapipe/tasks-vision` (on-device WASM) | Keying + face landmarks locally; video stays on the device |
 | Signaling & room state | Supabase (Postgres + RLS + Realtime Broadcast/`postgres_changes`) | Durable room rows + ephemeral ICE broadcast, free tier, no custom server |
 | API | Vercel Serverless Functions (`api/`) | Passcode validation, rate limiting, authorization, cleanup cron |
-| Rate limiting | Upstash Redis (REST) | Serverless-friendly limits without a persistent backend |
+| Rate limiting | Postgres (`rate_limits` table + `consume_rate_limit` RPC) | Atomic fixed-window counters in the DB you already run — zero extra services, zero extra cost |
 | Transport | WebRTC (Google STUN + Open Relay TURN) | Peer media + data channel; works behind most NATs |
 | Crypto | WebCrypto AES-GCM + PBKDF2 | Dependency-free sealed signaling |
 
@@ -103,7 +103,7 @@ Locked architecture (see `AGENTS.md` in-repo notes / project plan): symmetric lo
 
 ## Run it locally
 
-**Prerequisites:** Node 22, a free [Supabase](https://supabase.com) project, a free [Upstash](https://upstash.com) Redis database.
+**Prerequisites:** Node 22, a free [Supabase](https://supabase.com) project, the `rate_limits` table + `consume_rate_limit` RPC (included in the schema below).
 
 ```bash
 git clone https://github.com/vyn-7/online-photobooth.git
@@ -122,10 +122,6 @@ VITE_SUPABASE_ANON_KEY=<anon key>
 # Serverless functions only (never exposed to the client)
 SUPABASE_URL=https://<project>.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<service role key>
-
-# Upstash Redis (REST credentials)
-UPSTASH_REDIS_REST_URL=<url>
-UPSTASH_REDIS_REST_TOKEN=<token>
 
 # Shared secret Vercel Cron sends as "Authorization: Bearer <secret>" to /api/cleanup
 CRON_SECRET=<long random string>
@@ -172,7 +168,7 @@ src/
 api/
   room/create.js join.js authorize.js start-capture.js
   cleanup.js               Hourly cron sweep (CRON_SECRET-gated)
-  _lib/                    db, ratelimit (Upstash), util (tokens/passcodes)
+  _lib/                    db, ratelimit (Postgres RPC), util (tokens/passcodes)
 public/                    brand mark, fonts, OG preview, robots.txt, sitemap.xml
 scripts/dev-api-server.mjs Local API mirror for `npm run dev`
 tests/                     node:test suites

@@ -1,10 +1,9 @@
-// Credentials are read lazily (not at module load) so tests can set env
-// vars before importing, and serverless instances always see current values.
-function upstashConfig() {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? { url, token } : null;
-}
+// Rate limiting backed by Postgres (`consume_rate_limit` RPC, service_role only).
+// The previous Upstash Redis dependency was removed: its free database had been
+// deleted (hostname no longer resolves), which failed production closed with
+// 503s. Postgres is already in the stack, so the limiter now lives there —
+// atomic INCR-with-expiry in a single statement, no new service to pay for.
+import { getServiceClient } from './db.js';
 
 export const RATE_LIMITS = {
   'room/create': { limit: 5, windowSec: 60 * 60 },
@@ -15,7 +14,7 @@ export const RATE_LIMITS = {
 };
 
 function configured() {
-  return Boolean(upstashConfig());
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 // Vercel sits in front of the function, so the trustworthy client address is
@@ -40,7 +39,7 @@ export async function rateLimit(bucket, identifier) {
       return { ok: false, status: 503, error: 'Rate limiter not configured.' };
     }
     console.warn(
-      `[ratelimit] Upstash env vars missing — skipping limit for "${bucket}" (non-production only).`
+      `[ratelimit] Supabase env vars missing — skipping limit for "${bucket}" (non-production only).`
     );
     return { ok: true };
   }
@@ -50,28 +49,21 @@ export async function rateLimit(bucket, identifier) {
   const { limit, windowSec } = config;
 
   const key = `rl:${bucket}:${String(identifier).slice(0, 160)}`;
-  const cfg = upstashConfig();
   try {
-    const res = await fetch(`${cfg.url}/pipeline`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cfg.token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify([
-        ['INCR', key],
-        ['EXPIRE', key, String(windowSec), 'NX']
-      ])
+    const db = getServiceClient();
+    const { data, error } = await db.rpc('consume_rate_limit', {
+      p_key: key,
+      p_limit: limit,
+      p_window_sec: windowSec
     });
-    if (!res.ok) throw new Error(`Upstash responded ${res.status}`);
-    const results = await res.json();
-    const count = parseInt(results?.[0]?.result ?? '0', 10);
+    if (error) throw error;
+    const count = parseInt(String(data ?? '0'), 10);
     if (count > limit) {
       return { ok: false, status: 429, error: 'Too many requests. Try again later.' };
     }
     return { ok: true, remaining: Math.max(0, limit - count) };
   } catch (err) {
-    console.error('[ratelimit] Upstash error:', err.message);
+    console.error('[ratelimit] limiter error:', err.message);
     if (process.env.VERCEL_ENV === 'production') {
       return { ok: false, status: 503, error: 'Rate limiter unavailable.' };
     }
