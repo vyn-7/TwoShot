@@ -1,3 +1,5 @@
+import { getFilmOverlay } from './films.js';
+
 // Scales src to fully cover dst, centered (like CSS object-fit: cover).
 export function fitCover(srcW, srcH, dstW, dstH) {
   const scale = Math.max(dstW / srcW, dstH / srcH);
@@ -103,10 +105,22 @@ function resizeIfNeeded(canvas, w, h) {
   }
 }
 
+// Canvas backdrops report their size through width/height, while decoded
+// images use naturalWidth/naturalHeight. Reading only naturalWidth gave
+// NaN geometry for painted scenes, so the backdrop draw threw and the
+// render loop stopped — the cutout appeared to stop updating.
+export function drawableSize(source) {
+  return {
+    width: source.naturalWidth || source.width || 0,
+    height: source.naturalHeight || source.height || 0
+  };
+}
+
 function drawBackground(ctx, background, w, h) {
   ctx.globalCompositeOperation = 'source-over';
   if (background.kind === 'image' && background.img) {
-    const r = fitCover(background.img.naturalWidth, background.img.naturalHeight, w, h);
+    const { width: srcW, height: srcH } = drawableSize(background.img);
+    const r = fitCover(srcW, srcH, w, h);
     ctx.drawImage(background.img, r.x, r.y, r.w, r.h);
   } else {
     ctx.fillStyle = background.value;
@@ -166,8 +180,7 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
 
   function drawBackgroundInto(cctx, w, h) {
     if (background.kind === 'image' && background.img) {
-      const srcW = background.img.naturalWidth || background.img.width;
-      const srcH = background.img.naturalHeight || background.img.height;
+      const { width: srcW, height: srcH } = drawableSize(background.img);
       const r = fitCover(srcW, srcH, w, h);
       if (!fastMode) {
         cctx.filter = 'blur(14px)';
@@ -258,13 +271,13 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
     return rects;
   }
 
-  // entries: [{ key, source, sourceW, sourceH, mask?, landmarks? }] where source is any
-  // drawable and mask is { data?, pixels?, width, height } — pixels wins
-  // when present and is only re-uploaded to the GPU when the mask changes.
-  // filterDrawFn(entries, slotCanvas, slotCtx, slotW, slotH) is called after
-  // masking, allowing AR filter overlays to be drawn on each slot before it
-  // is composited onto the main canvas.
-  function render(entries, filterDrawFn) {
+  // entries: [{ key, source, sourceW, sourceH, mask?, filmId?, cssFilter? }]
+  // where source is any drawable and mask is { data?, pixels?, width, height }
+  // — pixels wins when present and is only re-uploaded to the GPU when the
+  // mask changes. `cssFilter` grades the slot before it is cut out; `filmId`
+  // adds the cached grain/tint/vignette layer afterwards with source-atop so
+  // the treatment never touches the shared backdrop.
+  function render(entries) {
     drawBackground(ctx, background, width, height);
 
     const active = entries.filter((e) => e.source && e.sourceW > 0);
@@ -315,9 +328,16 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
         }
       }
 
-      // Draw AR filter overlay after masking
-      if (filterDrawFn && entry.landmarks) {
-        filterDrawFn(entry, sctx, sc.width, sc.height, cover);
+      // Film grain, tint and vignette ride on the cutout, not the backdrop.
+      // Without a mask there is no honest way to keep the effect on the
+      // person, so the CSS grade alone carries the look.
+      if (mask && entry.filmId) {
+        const overlay = getFilmOverlay(entry.filmId, sc.width, sc.height);
+        if (overlay) {
+          sctx.globalCompositeOperation = 'source-atop';
+          sctx.drawImage(overlay, 0, 0);
+          sctx.globalCompositeOperation = 'source-over';
+        }
       }
 
       ctx.drawImage(sc, rect.x, rect.y);

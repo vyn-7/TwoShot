@@ -1,0 +1,15 @@
+node_modules
+.git
+.vercel
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+schema.sql
+dist
+docs-assets
+.playwright-mcp
+screenshots
+tmp
+scratch

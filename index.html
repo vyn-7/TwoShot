@@ -6,17 +6,17 @@
   <meta name="description" content="Two Shot is a shared photobooth for two people. Open a room, send the code, and pose through one synchronized countdown. Private, free, nothing stored." />
   <meta name="robots" content="index, follow" />
   <title>Two Shot · A photobooth for two</title>
-  <link rel="canonical" href="https://online-photobooth.vercel.app/" />
+  <link rel="canonical" href="https://two-shot-photobooth.vercel.app/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Two Shot · Two of you. One frame." />
   <meta property="og:description" content="A shared photobooth for two. One synchronized countdown, one strip, both of you. Nothing stored." />
-  <meta property="og:url" content="https://online-photobooth.vercel.app/" />
-  <meta property="og:image" content="https://online-photobooth.vercel.app/og-preview.png" />
+  <meta property="og:url" content="https://two-shot-photobooth.vercel.app/" />
+  <meta property="og:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
   <meta property="og:site_name" content="Two Shot" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Two Shot · Two of you. One frame." />
   <meta name="twitter:description" content="A shared photobooth for two. One synchronized countdown, one strip, both of you. Nothing stored." />
-  <meta name="twitter:image" content="https://online-photobooth.vercel.app/og-preview.png" />
+  <meta name="twitter:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/brand/favicon.svg" />
   <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -24,11 +24,11 @@
   <link rel="stylesheet" href="/src/style.css" />
   <script src="/theme-boot.js"></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://online-photobooth.vercel.app/","description":"A free, private online photobooth for two people. Open a room, send the code, and pose through one synchronized countdown. One strip, both of you. No accounts, nothing uploaded."}
+  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"A free, private online photobooth for two people. Open a room, send the code, and pose through one synchronized countdown. One strip, both of you. No accounts, nothing uploaded."}
   </script>
 </head>
-<body>
-  <header class="topbar">
+<body class="landing">
+  <header class="lobby-bar">
     <a class="brand" href="/" aria-label="Two Shot home">
       <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <rect x="2.75" y="4.75" width="16.5" height="22.5" rx="2.5" fill="currentColor"/>
@@ -37,248 +37,75 @@
       </svg>
       <span class="brand-word">Two Shot</span>
     </a>
-    <nav class="topnav" aria-label="Primary">
-      <a href="#how">How it works</a>
-      <a href="#details">The details</a>
-      <a href="#privacy">Privacy</a>
-    </nav>
-    <div class="topbar-tools">
+    <div class="lobby-bar-tools">
+      <span class="lobby-state"><span class="status-dot" aria-hidden="true"></span>No account · nothing stored</span>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to light theme"></button>
     </div>
   </header>
 
-  <main class="page">
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>A photobooth for two</p>
-        <h1>Two of you.<br /><em>One frame.</em></h1>
-        <p class="lede">
-          Open a room, send the code, and pose through one synchronized
-          countdown. One strip, both of you. No accounts, nothing uploaded.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary btn-lg" href="#enter" data-open-tab="host">Open a booth</a>
-          <a class="btn btn-ghost btn-lg" href="#enter" data-open-tab="join">I have a code</a>
-        </div>
-        <ul class="hero-facts" aria-label="At a glance">
-          <li>No accounts</li>
-          <li>Nothing stored</li>
-          <li>Room expires in 2 h</li>
-        </ul>
-      </div>
+  <main class="lobby">
+    <section class="lobby-copy" aria-labelledby="lobby-title">
+      <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>A photobooth for two</p>
+      <h1 id="lobby-title">Two of you.<br /><em>One frame.</em></h1>
+      <p class="lede">Open a room, send the code, and pose through one synchronized countdown. One strip, both of you. Nothing uploaded.</p>
 
-      <figure class="sheet-figure">
-        <div class="sheet-card">
-          <div class="sheet-head">
-            <span>Contact 01</span>
-            <span class="sheet-brand">Two Shot</span>
-            <span>K7M2XQ</span>
-          </div>
-          <div class="sheet-grid">
-            <div class="sheet-frame sheet-frame-a">
-              <svg viewBox="0 0 220 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <defs>
-                  <linearGradient id="la" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#57422c"/><stop offset="1" stop-color="#1c1611"/></linearGradient>
-                  <radialGradient id="lal" cx="0.5" cy="0.26" r="0.6"><stop stop-color="#ffedcd" stop-opacity="0.5"/><stop offset="1" stop-color="#ffedcd" stop-opacity="0"/></radialGradient>
-                </defs>
-                <rect width="220" height="250" fill="url(#la)"/>
-                <rect width="220" height="250" fill="url(#lal)"/>
-                <circle cx="88" cy="104" r="30" fill="#2c2016"/>
-                <path d="M38 250c0-52 20-82 50-82s50 30 50 82z" fill="#2c2016"/>
-                <circle cx="139" cy="96" r="27" fill="#e3cba4"/>
-                <path d="M97 250c0-48 18-76 42-76s42 28 42 76z" fill="#e3cba4"/>
-                <circle cx="139" cy="81" r="27" fill="#3b2a1c"/>
-                <path d="M109 96c2-18 12-28 30-28s30 10 32 28c-12-8-20-12-31-12s-20 4-31 12z" fill="#3b2a1c"/>
-                <circle cx="126" cy="91" r="2" fill="#2c2016"/><circle cx="152" cy="91" r="2" fill="#2c2016"/>
-              </svg>
-              <span class="frame-no">01A</span>
-            </div>
-            <div class="sheet-frame sheet-frame-b">
-              <svg viewBox="0 0 220 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <defs>
-                  <linearGradient id="lb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5c2b12"/><stop offset="0.6" stop-color="#a85d28"/><stop offset="1" stop-color="#25100a"/></linearGradient>
-                  <radialGradient id="lbl" cx="0.62" cy="0.44" r="0.42"><stop stop-color="#ffe1a8" stop-opacity="0.9"/><stop offset="1" stop-color="#ffe1a8" stop-opacity="0"/></radialGradient>
-                </defs>
-                <rect width="220" height="250" fill="url(#lb)"/>
-                <rect width="220" height="250" fill="url(#lbl)"/>
-                <circle cx="82" cy="92" r="31" fill="#e0b97c"/>
-                <path d="M29 250c0-56 22-88 53-88s53 32 53 88z" fill="#e0b97c"/>
-                <circle cx="82" cy="75" r="31" fill="#22150d"/>
-                <path d="M51 92c2-20 14-31 31-31s29 11 31 31c-13-9-21-13-31-13s-18 4-31 13z" fill="#22150d"/>
-                <circle cx="132" cy="92" r="29" fill="#2a1a10"/>
-                <path d="M86 250c0-48 19-78 46-78s46 30 46 78z" fill="#2a1a10"/>
-                <circle cx="143" cy="76" r="29" fill="#322116"/>
-                <path d="M114 90c2-19 13-30 29-30s27 11 29 30c-12-8-19-12-29-12s-17 4-29 12z" fill="#322116"/>
-              </svg>
-              <span class="frame-no">02</span>
-              <span class="frame-count" aria-hidden="true">3</span>
-            </div>
-            <div class="sheet-frame sheet-frame-c">
-              <svg viewBox="0 0 220 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <defs>
-                  <linearGradient id="lc" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101a2a"/><stop offset="1" stop-color="#05080e"/></linearGradient>
-                  <radialGradient id="lcl" cx="0.3" cy="0.3" r="0.7"><stop stop-color="#96b9ff" stop-opacity="0.42"/><stop offset="1" stop-color="#96b9ff" stop-opacity="0"/></radialGradient>
-                </defs>
-                <rect width="220" height="250" fill="url(#lc)"/>
-                <circle cx="40" cy="50" r="13" fill="#c7dcff" opacity="0.26"/>
-                <circle cx="171" cy="36" r="9" fill="#ffdba1" opacity="0.3"/>
-                <circle cx="188" cy="112" r="17" fill="#9fc3ff" opacity="0.18"/>
-                <circle cx="30" cy="152" r="20" fill="#ffdba1" opacity="0.16"/>
-                <rect width="220" height="250" fill="url(#lcl)"/>
-                <circle cx="90" cy="104" r="29" fill="#d8c0a2"/>
-                <path d="M40 250c0-52 21-82 50-82s50 30 50 82z" fill="#d8c0a2"/>
-                <circle cx="90" cy="89" r="29" fill="#4a3322"/>
-                <path d="M61 105c2-19 13-29 29-29s27 10 29 29c-12-8-19-12-29-12s-17 4-29 12z" fill="#4a3322"/>
-                <circle cx="141" cy="110" r="27" fill="#2c2119"/>
-                <path d="M99 250c0-46 18-74 42-74s42 28 42 74z" fill="#2c2119"/>
-                <circle cx="141" cy="96" r="27" fill="#16110d"/>
-                <path d="M114 111c2-18 12-28 27-28s25 10 27 28c-11-7-18-11-27-11s-16 4-27 11z" fill="#16110d"/>
-              </svg>
-              <span class="frame-no">03</span>
-            </div>
-            <div class="sheet-frame sheet-frame-d">
-              <svg viewBox="0 0 220 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <defs>
-                  <linearGradient id="ld" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#233428"/><stop offset="1" stop-color="#0c130e"/></linearGradient>
-                  <radialGradient id="ldl" cx="0.4" cy="0.3" r="0.6"><stop stop-color="#eaf3c8" stop-opacity="0.35"/><stop offset="1" stop-color="#eaf3c8" stop-opacity="0"/></radialGradient>
-                </defs>
-                <rect width="220" height="250" fill="url(#ld)"/>
-                <circle cx="46" cy="58" r="15" fill="#d9eab0" opacity="0.22"/>
-                <circle cx="176" cy="80" r="11" fill="#f4f7d8" opacity="0.2"/>
-                <circle cx="154" cy="38" r="7" fill="#d9eab0" opacity="0.25"/>
-                <rect width="220" height="250" fill="url(#ldl)"/>
-                <circle cx="88" cy="98" r="30" fill="#33251a"/>
-                <path d="M37 250c0-54 21-84 51-84s51 30 51 84z" fill="#33251a"/>
-                <circle cx="138" cy="94" r="28" fill="#d9c3a0"/>
-                <path d="M94 250c0-50 19-78 44-78s44 28 44 78z" fill="#d9c3a0"/>
-                <circle cx="138" cy="79" r="28" fill="#1c2c1c"/>
-                <path d="M108 95c2-18 13-28 30-28s28 10 30 28c-12-8-20-12-30-12s-18 4-30 12z" fill="#1c2c1c"/>
-                <circle cx="126" cy="89" r="2" fill="#33251a"/><circle cx="151" cy="89" r="2" fill="#33251a"/>
-              </svg>
-              <span class="frame-no">04</span>
-            </div>
-          </div>
-          <figcaption class="sheet-foot">
-            <span class="sheet-caption">you &amp; me, same frame</span>
-            <span class="sheet-date">05.12.26</span>
-          </figcaption>
-        </div>
-        <p class="sheet-note">One shared stage. One synchronized countdown.</p>
-      </figure>
-    </section>
-
-    <section id="enter" class="enter" aria-label="Open or join a booth">
-      <div class="enter-head">
-        <p class="kicker">The booth is open</p>
+      <div id="enter" class="entry" aria-label="Open or join a booth">
         <div class="tabs" role="tablist" aria-label="Open or join">
           <button id="tab-host" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="host-panel">Host a room</button>
           <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false" aria-controls="join-panel">Join with a code</button>
         </div>
-      </div>
 
-      <div id="host-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-host">
-        <div class="entry-copy">
-          <h2>Open a booth</h2>
-          <p>Choose a passcode you can share. Your guest enters the room code and passcode — never your camera.</p>
-        </div>
-        <form id="create-form" class="entry-form">
-          <label for="create-passcode">Passcode</label>
-          <div class="input-row">
-            <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. amber-otter-42" required />
-            <button id="suggest-passcode" class="btn btn-small" type="button">Suggest</button>
-          </div>
-          <button type="submit" id="create-btn" class="btn btn-primary">Open the booth</button>
-          <p class="form-note">The room lives for two hours, then disappears.</p>
-        </form>
-      </div>
-
-      <div id="join-panel" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-join">
-        <div class="entry-copy">
-          <h2>Join with a code</h2>
-          <p>Your host sends a six-character room code and the passcode. Enter both here.</p>
-        </div>
-        <form id="join-form" class="entry-form">
-          <div class="field-pair">
-            <div>
-              <label for="join-room-id">Room code</label>
-              <input id="join-room-id" class="mono code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2XQ" maxlength="12" required />
+        <div id="host-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-host">
+          <p class="entry-note">Choose a passcode you can share with your guest.</p>
+          <form id="create-form" class="entry-form">
+            <label for="create-passcode">Passcode</label>
+            <div class="input-row">
+              <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. amber-otter-42" required />
+              <button id="suggest-passcode" class="btn btn-small" type="button">Suggest</button>
             </div>
-            <div>
-              <label for="join-passcode">Passcode</label>
-              <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+            <button type="submit" id="create-btn" class="btn btn-primary btn-block">Open the booth</button>
+            <p class="form-note">The room lives for two hours, then disappears.</p>
+          </form>
+        </div>
+
+        <div id="join-panel" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-join">
+          <p class="entry-note">Your host sends a six-character room code and the passcode.</p>
+          <form id="join-form" class="entry-form">
+            <div class="field-pair">
+              <div>
+                <label for="join-room-id">Room code</label>
+                <input id="join-room-id" class="mono code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2XQ" maxlength="12" required />
+              </div>
+              <div>
+                <label for="join-passcode">Passcode</label>
+                <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+              </div>
             </div>
-          </div>
-          <button type="submit" id="join-btn" class="btn btn-primary">Enter the booth</button>
-          <p class="form-note">No account. No app. Just the two of you.</p>
-        </form>
+            <button type="submit" id="join-btn" class="btn btn-primary btn-block">Enter the booth</button>
+            <p class="form-note">No account. No app. Just the two of you.</p>
+          </form>
+        </div>
+
+        <p id="message" class="message" role="status" aria-live="polite"></p>
       </div>
 
-      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <ul class="lobby-facts" aria-label="At a glance">
+        <li>Both cameras, one stage</li>
+        <li>Photos stay in the browser</li>
+        <li>Room expires in 2 h</li>
+      </ul>
     </section>
 
-    <section id="how" class="how">
-      <div class="section-head">
-        <p class="kicker">Three moves</p>
-        <h2>Open, pose, keep.</h2>
+    <figure class="lobby-print">
+      <div class="print-frame">
+        <img src="/photos/two-shot-strip.webp" width="1100" height="2494" alt="A two-frame photobooth strip of two friends posing with a vintage camera and phone." fetchpriority="high" />
       </div>
-      <ol class="how-list">
-        <li>
-          <span class="how-no">01</span>
-          <div><h3>Open a room</h3><p>Pick a passcode. Send the six-character code to your other half.</p></div>
-        </li>
-        <li>
-          <span class="how-no">02</span>
-          <div><h3>Pose together</h3><p>Both cameras composite into one shared frame, timed by the server clock.</p></div>
-        </li>
-        <li>
-          <span class="how-no">03</span>
-          <div><h3>Keep the frame</h3><p>Choose your favourites, customize the strip, and take a living contact sheet with you.</p></div>
-        </li>
-      </ol>
-    </section>
-
-    <section id="details" class="details">
-      <div class="section-head">
-        <p class="kicker">The details</p>
-        <h2>Built like a booth, not a meeting.</h2>
-      </div>
-      <dl class="detail-grid">
-        <div><dt>One stage</dt><dd>Your two cameras resolve into a single shared scene with one background — not two video tiles.</dd></div>
-        <div><dt>Server-timed</dt><dd>The countdown runs off one clock, so both shutters fire on the same beat.</dd></div>
-        <div><dt>Three keepsakes</dt><dd>A printable strip, a recap reel, and Afterglow: a self-contained contact sheet that develops under your cursor.</dd></div>
-        <div><dt>Local by design</dt><dd>Frames are composited in the browser. The server holds room state, never photos.</dd></div>
-      </dl>
-    </section>
-
-    <section id="privacy" class="privacy">
-      <div class="privacy-copy">
-        <p class="kicker">Privacy, plainly</p>
-        <h2>Your faces never touch our server.</h2>
-        <p>
-          Camera and microphone streams travel between the two browsers. Photos
-          are composited locally and stay there; the room code, readiness, and
-          background choice are the only things stored. Rooms expire after two
-          hours. No accounts, no analytics, no training data.
-        </p>
-      </div>
-      <div class="privacy-stamp" aria-hidden="true">
-        <span>No uploads</span>
-        <span>No accounts</span>
-        <span>No tracking</span>
-      </div>
-    </section>
-
-    <footer class="footer">
-      <div class="footer-brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect x="2.75" y="4.75" width="16.5" height="22.5" rx="2.5" fill="currentColor"/>
-          <rect x="12.75" y="4.75" width="16.5" height="22.5" rx="2.5" stroke="currentColor" stroke-width="2"/>
-          <circle cx="21" cy="16" r="3.6" fill="var(--accent)"/>
-        </svg>
-        <span>Two Shot</span>
-      </div>
-      <p>Made for two people and one frame. By <a href="https://github.com/vyn-7">Vane</a>.</p>
-    </footer>
+      <figcaption class="print-caption">
+        <span class="print-index">Reference / 01</span>
+        <p>Two friends, one strip. The booth has always been built for two.</p>
+        <a class="print-credit" href="https://www.pexels.com/photo/woman-in-pink-shirt-holding-black-camera-4858867/" rel="noreferrer">Cottonbro Studio · Pexels</a>
+      </figcaption>
+    </figure>
   </main>
 
   <script type="module" src="/src/main.js"></script>

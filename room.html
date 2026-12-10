@@ -113,39 +113,46 @@
           <span id="capture-label" class="meter-text"></span>
         </div>
       </section>
+
+      <!-- Scene panel: the shared set, the strip shape, and each person's film. -->
+      <aside id="scene-drawer" class="scene-drawer" aria-label="Scene settings" aria-hidden="true">
+        <div class="drawer-head">
+          <div>
+            <p class="drawer-kicker">Shared setup</p>
+            <h2>Set the scene</h2>
+          </div>
+          <button id="scene-close" class="icon-btn" type="button" aria-label="Close scene settings">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="scene-tabs" role="tablist" aria-label="Scene settings">
+          <button id="scene-tab-backdrop" class="scene-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="scene-panel-backdrop" data-scene-tab="backdrop">Backdrop</button>
+          <button id="scene-tab-frame" class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-panel-frame" data-scene-tab="frame">Frame</button>
+          <button id="scene-tab-film" class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-panel-film" data-scene-tab="film">Film</button>
+        </div>
+
+        <div class="drawer-body">
+          <section id="scene-panel-backdrop" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-backdrop" data-scene-panel="backdrop">
+            <div id="bg-picker" class="bg-grid" role="group" aria-label="Backdrop"></div>
+            <p class="scene-note">The same painted room behind both of you. Changes sync to the booth.</p>
+          </section>
+
+          <section id="scene-panel-frame" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-frame" data-scene-panel="frame" hidden>
+            <div id="layout-picker" class="layout-grid" role="group" aria-label="Strip layout"></div>
+            <p class="scene-note">Shape of the strip and how many frames each round takes.</p>
+          </section>
+
+          <section id="scene-panel-film" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-film" data-scene-panel="film" hidden>
+            <div id="film-picker" class="film-grid" role="group" aria-label="Film treatment"></div>
+            <p class="scene-note">Grain and colour sit on you, not the backdrop. Only your side changes.</p>
+          </section>
+        </div>
+      </aside>
     </div>
 
-    <!-- Scene drawer: the shared set, the strip shape, and each person's look. -->
     <div id="scene-scrim" class="scene-scrim hidden"></div>
-    <aside id="scene-drawer" class="scene-drawer" aria-label="Scene settings" aria-hidden="true">
-      <div class="drawer-head">
-        <h2>Set the scene</h2>
-        <button id="scene-close" class="icon-btn" type="button" aria-label="Close scene settings">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
-      <div class="drawer-body">
-        <section class="scene-section">
-          <h3 class="grouplabel">Backdrop <span class="note">shared with both of you</span></h3>
-          <div id="bg-picker" class="bg-grid" role="group" aria-label="Backdrop"></div>
-        </section>
 
-        <section class="scene-section">
-          <h3 class="grouplabel">Strip layout <span class="note">sets the shot count</span></h3>
-          <div id="layout-picker" class="layout-grid" role="group" aria-label="Strip layout"></div>
-        </section>
-
-        <section class="scene-section">
-          <h3 class="grouplabel">Look <span class="note">your side only</span></h3>
-          <div id="look-picker" class="filter-grid" role="group" aria-label="Colour look"></div>
-        </section>
-
-        <section class="scene-section">
-          <h3 class="grouplabel">Props <span class="note">yours only</span></h3>
-          <div id="filter-picker" class="filter-groups" role="group" aria-label="AR prop"></div>
-        </section>
-      </div>
-    </aside>
 
     <section id="review-area" class="hidden review" aria-label="Choose photos">
       <div id="selection-phase">

@@ -29,15 +29,7 @@ import {
 } from './photostrip.js';
 import { generateRecapVideo, isRecapSupported, recapExtensionForMimeType } from './recap.js';
 import { startSlotRecorder, isSlotRecordingSupported } from './slotrecorder.js';
-import {
-  createFaceLandmarker,
-  detectFace,
-  drawFilter,
-  FILTERS,
-  FILTER_ART,
-  FILTER_CATEGORIES
-} from './filters.js';
-import { LOOKS, getLookById } from './looks.js';
+import { FILMS, getFilmById } from './films.js';
 import { buildAfterglowHtml } from './afterglow.js';
 import { mountAfterglowPreview } from './afterglow-preview.js';
 import { deriveSignalKey } from './signal-crypto.js';
@@ -64,8 +56,7 @@ const canvas = $('stage-canvas');
 const bgPickerEl = $('bg-picker');
 const proximityEl = $('proximity-warning');
 const layoutPickerEl = $('layout-picker');
-const lookPickerEl = $('look-picker');
-const filterPickerEl = $('filter-picker');
+const filmPickerEl = $('film-picker');
 const readyStatusEl = $('ready-status');
 const readyBtn = $('ready-btn');
 const startBtn = $('start-btn');
@@ -186,8 +177,16 @@ $('room-chip')?.addEventListener('click', async () => {
 });
 
 // ---- Scene drawer --------------------------------------------------------
+const sceneDesktop = window.matchMedia('(min-width: 1100px)');
+
 function setDrawer(open) {
   if (!sceneDrawer || !sceneScrim) return;
+  if (sceneDesktop.matches) {
+    sceneScrim.classList.add('hidden');
+    sceneDrawer.setAttribute('aria-hidden', 'false');
+    document.body.classList.remove('drawer-open');
+    return;
+  }
   sceneDrawer.classList.toggle('is-open', open);
   sceneDrawer.setAttribute('aria-hidden', String(!open));
   sceneScrim.classList.toggle('hidden', !open);
@@ -195,11 +194,58 @@ function setDrawer(open) {
   document.body.classList.toggle('drawer-open', open);
   if (open) sceneCloseBtn?.focus();
 }
+
+function syncDrawerMode() {
+  if (!sceneDrawer || !sceneScrim) return;
+  if (sceneDesktop.matches) {
+    sceneDrawer.classList.remove('is-open');
+    sceneDrawer.setAttribute('aria-hidden', 'false');
+    sceneScrim.classList.add('hidden');
+    sceneOpenBtn?.setAttribute('aria-expanded', 'true');
+    document.body.classList.remove('drawer-open');
+  } else {
+    const open = sceneDrawer.classList.contains('is-open');
+    sceneDrawer.setAttribute('aria-hidden', String(!open));
+    sceneOpenBtn?.setAttribute('aria-expanded', String(open));
+  }
+}
+
+syncDrawerMode();
+sceneDesktop.addEventListener?.('change', syncDrawerMode);
+
+const sceneTabs = Array.from(document.querySelectorAll('[data-scene-tab]'));
+const scenePanels = Array.from(document.querySelectorAll('[data-scene-panel]'));
+
+function showScenePanel(id) {
+  for (const tab of sceneTabs) {
+    const active = tab.dataset.sceneTab === id;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of scenePanels) {
+    panel.hidden = panel.dataset.scenePanel !== id;
+  }
+}
+
+for (const tab of sceneTabs) {
+  tab.addEventListener('click', () => showScenePanel(tab.dataset.sceneTab));
+  tab.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const dir = event.key === 'ArrowRight' ? 1 : -1;
+    const index = sceneTabs.indexOf(tab);
+    const next = sceneTabs[(index + dir + sceneTabs.length) % sceneTabs.length];
+    showScenePanel(next.dataset.sceneTab);
+    next.focus();
+  });
+}
+
 sceneOpenBtn?.addEventListener('click', () => setDrawer(!sceneDrawer.classList.contains('is-open')));
 sceneCloseBtn?.addEventListener('click', () => setDrawer(false));
 sceneScrim?.addEventListener('click', () => setDrawer(false));
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && sceneDrawer?.classList.contains('is-open')) setDrawer(false);
+  if (event.key === 'Escape' && !sceneDesktop.matches && sceneDrawer?.classList.contains('is-open')) setDrawer(false);
 });
 
 function setConnection(label, live = false) {
@@ -463,8 +509,8 @@ async function startSession(roomWatcher) {
   compositor.setLayout('together');
   const voice = new VoiceMeter();
   const slots = {
-    host: { key: 'host', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false },
-    guest: { key: 'guest', video: null, lastMask: null, lastLandmarks: null, lastSegAt: 0, lastFaceAt: 0, isClose: false }
+    host: { key: 'host', video: null, lastMask: null, lastSegAt: 0, isClose: false },
+    guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0, isClose: false }
   };
   slots[role].video = makeVideoElement(localStream);
   voice.resume();
@@ -482,10 +528,8 @@ async function startSession(roomWatcher) {
   let currentThemeId = STRIP_THEMES[0].id;
   let currentOrientationId = STRIP_ORIENTATIONS[0].id;
   let currentCaption = '';
-  let currentFilterId = 'none';
-  let remoteFilterId = 'none';
-  let currentLookId = 'none';
-  let remoteLookId = 'none';
+  let currentFilmId = 'natural';
+  let remoteFilmId = 'natural';
   let sessionActive = false;
   let previewActive = true;
   let dataChannelManager = null;
@@ -501,24 +545,6 @@ async function startSession(roomWatcher) {
   let transferTimeout = null;
   let micEnabled = hasLiveMic(localStream);
   let remoteMicOn = null;
-
-  // Lazy landmarkers: most sessions never touch a prop, so neither GPU model
-  // is created until a non-"none" prop is actually selected. One instance per
-  // slot because VIDEO-mode tracking keeps temporal state.
-  const landmarkers = { host: null, guest: null };
-  const landmarkerLoading = { host: false, guest: false };
-
-  async function ensureLandmarker(key) {
-    if (landmarkers[key] || landmarkerLoading[key]) return;
-    landmarkerLoading[key] = true;
-    try {
-      landmarkers[key] = await createFaceLandmarker();
-    } catch (err) {
-      console.warn(`Face landmarker unavailable for ${key}:`, err);
-    } finally {
-      landmarkerLoading[key] = false;
-    }
-  }
 
   const thumbUrlCache = new Map();
   function getThumbUrl(blob) {
@@ -706,109 +732,53 @@ async function startSession(roomWatcher) {
 
   renderLayoutPicker(selectedLayout.id);
 
-  // ---- Looks & props -----------------------------------------------------
-  function renderLookPicker(activeId) {
-    lookPickerEl.innerHTML = '';
-    for (const look of LOOKS) {
+  // ---- Film picker -------------------------------------------------------
+  // A film is a grade applied to the person's cutout, not a prop drawn on a
+  // tracked face. The thumbnails use a real frame so the colour treatment is
+  // shown honestly instead of as an abstract swatch.
+  function renderFilmPicker(activeId) {
+    filmPickerEl.innerHTML = '';
+    for (const film of FILMS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'filter-tile' + (look.id === activeId ? ' is-active' : '');
-      btn.dataset.lookId = look.id;
-      btn.setAttribute('aria-pressed', String(look.id === activeId));
-      btn.title = look.label;
+      btn.className = 'film-tile' + (film.id === activeId ? ' is-active' : '');
+      btn.dataset.filmId = film.id;
+      btn.setAttribute('aria-pressed', String(film.id === activeId));
+      btn.title = film.label;
       const preview = document.createElement('span');
-      preview.className = 'filter-preview look-preview';
-      preview.style.setProperty('--look-preview', look.preview);
-      const swatch = document.createElement('span');
-      swatch.className = 'look-swatch';
-      swatch.style.setProperty('--look-preview', look.preview);
-      if (look.filter !== 'none') swatch.style.setProperty('--look-filter', look.filter);
-      preview.appendChild(swatch);
+      preview.className = 'film-preview';
+      preview.style.setProperty('--film-filter', film.filter);
+      preview.style.setProperty('--film-vignette', String(film.vignette));
+      if (film.tint) preview.style.setProperty('--film-tint', film.tint);
+      const img = document.createElement('img');
+      img.src = '/photos/film-preview.webp';
+      img.alt = '';
+      img.width = 320;
+      img.height = 320;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      preview.appendChild(img);
       const label = document.createElement('span');
-      label.className = 'filter-label';
-      label.textContent = look.label;
+      label.className = 'film-label';
+      label.textContent = film.label;
       btn.append(preview, label);
-      btn.addEventListener('click', () => selectLook(look.id));
-      lookPickerEl.appendChild(btn);
+      btn.addEventListener('click', () => selectFilm(film.id));
+      filmPickerEl.appendChild(btn);
     }
   }
 
-  function selectLook(id) {
-    const look = getLookById(id);
-    currentLookId = look.id;
-    for (const tile of lookPickerEl.querySelectorAll('.filter-tile')) {
-      const active = tile.dataset.lookId === currentLookId;
+  function selectFilm(id) {
+    const film = getFilmById(id);
+    currentFilmId = film.id;
+    for (const tile of filmPickerEl.querySelectorAll('.film-tile')) {
+      const active = tile.dataset.filmId === currentFilmId;
       tile.classList.toggle('is-active', active);
       tile.setAttribute('aria-pressed', String(active));
     }
-    dataChannelManager?.sendJson({ type: 'look', lookId: currentLookId });
+    dataChannelManager?.sendJson({ type: 'film', filmId: currentFilmId });
   }
 
-  const NONE_ART = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><circle cx="100" cy="60" r="32" fill="none" stroke="#8a7d6f" stroke-width="3"/><path d="M78 82L122 38" stroke="#8a7d6f" stroke-width="3" stroke-linecap="round"/></svg>`;
-
-  function renderFilterPicker(activeId) {
-    filterPickerEl.innerHTML = '';
-
-    const noneGroup = document.createElement('div');
-    noneGroup.className = 'filter-group';
-    const noneLabel = document.createElement('h4');
-    noneLabel.className = 'filter-group-label';
-    noneLabel.textContent = 'No prop';
-    const noneGrid = document.createElement('div');
-    noneGrid.className = 'filter-grid';
-    noneGrid.appendChild(makeFilterTile('none', 'None', NONE_ART, activeId));
-    noneGroup.append(noneLabel, noneGrid);
-    filterPickerEl.appendChild(noneGroup);
-
-    for (const category of FILTER_CATEGORIES) {
-      const group = document.createElement('div');
-      group.className = 'filter-group';
-      const label = document.createElement('h4');
-      label.className = 'filter-group-label';
-      label.textContent = category.label;
-      const grid = document.createElement('div');
-      grid.className = 'filter-grid';
-      for (const id of category.ids) {
-        const filter = FILTERS.find((f) => f.id === id);
-        const art = FILTER_ART[id];
-        if (!filter || !art) continue;
-        grid.appendChild(makeFilterTile(id, filter.label, art, activeId));
-      }
-      group.append(label, grid);
-      filterPickerEl.appendChild(group);
-    }
-  }
-
-  function makeFilterTile(id, label, art, activeId) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'filter-tile' + (id === activeId ? ' is-active' : '');
-    btn.dataset.filterId = id;
-    btn.setAttribute('aria-pressed', String(id === activeId));
-    btn.title = label;
-    btn.innerHTML = `<span class="filter-preview" aria-hidden="true">${art}</span><span class="filter-label"></span>`;
-    btn.querySelector('.filter-label').textContent = label;
-    btn.addEventListener('click', () => selectFilter(id));
-    return btn;
-  }
-
-  function selectFilter(id) {
-    currentFilterId = knownFilterId(id);
-    for (const tile of filterPickerEl.querySelectorAll('.filter-tile')) {
-      const active = tile.dataset.filterId === currentFilterId;
-      tile.classList.toggle('is-active', active);
-      tile.setAttribute('aria-pressed', String(active));
-    }
-    dataChannelManager?.sendJson({ type: 'filter', filterId: currentFilterId });
-    if (currentFilterId !== 'none') ensureLandmarker(role);
-  }
-
-  function knownFilterId(id) {
-    return FILTERS.some((f) => f.id === id) ? id : 'none';
-  }
-
-  renderLookPicker(currentLookId);
-  renderFilterPicker(currentFilterId);
+  renderFilmPicker(currentFilmId);
 
   // ---- Ready state -------------------------------------------------------
   function updateReadyUI(hostReady, guestReady) {
@@ -897,8 +867,7 @@ async function startSession(roomWatcher) {
   function sendPeerState() {
     dataChannelManager?.sendJson({
       type: 'state-sync',
-      filterId: currentFilterId,
-      lookId: currentLookId,
+      filmId: currentFilmId,
       micOn: hasLiveMic(localStream) ? micEnabled : false
     });
   }
@@ -931,11 +900,9 @@ async function startSession(roomWatcher) {
       if (msg.type === 'hello') {
         sendPeerState();
       } else if (msg.type === 'state-sync') {
-        remoteFilterId = knownFilterId(msg.filterId);
-        remoteLookId = getLookById(msg.lookId).id;
+        remoteFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
         remoteMicOn = msg.micOn !== false;
         renderParticipants();
-        if (remoteFilterId !== 'none') ensureLandmarker(otherRole);
       } else if (msg.type === 'selection') {
         if (!selectionConfirmed) {
           selectedIndices = sanitizeIndices(msg.indices);
@@ -967,11 +934,8 @@ async function startSession(roomWatcher) {
         if (Number.isFinite(msg.count)) expectedFrameCount = Math.min(16, Math.max(0, Math.floor(msg.count)));
         if (Number.isFinite(msg.totalShots)) totalShots = Math.min(16, Math.max(1, Math.floor(msg.totalShots)));
         if (!selectionConfirmed) updateBurstSelection();
-      } else if (msg.type === 'filter') {
-        remoteFilterId = knownFilterId(msg.filterId);
-        if (remoteFilterId !== 'none') ensureLandmarker(otherRole);
-      } else if (msg.type === 'look') {
-        remoteLookId = getLookById(msg.lookId).id;
+      } else if (msg.type === 'film' || msg.type === 'look') {
+        remoteFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
       } else if (msg.type === 'mic') {
         remoteMicOn = msg.on !== false;
         renderParticipants();
@@ -1724,8 +1688,6 @@ async function startSession(roomWatcher) {
     invalidateAfterglow();
     closeAfterglow();
     recapNoteEl.textContent = '';
-    slots.host.lastLandmarks = null;
-    slots.guest.lastLandmarks = null;
     updateReadyUI(lastRoom?.ready_host, lastRoom?.ready_guest);
   }
 
@@ -1756,7 +1718,6 @@ async function startSession(roomWatcher) {
   const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
 
   const SEG_INTERVAL = isLowEnd ? 55 : 35;
-  const FACE_INTERVAL = isLowEnd ? 120 : 70;
 
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;
@@ -1831,58 +1792,20 @@ async function startSession(roomWatcher) {
     }
   }
 
-  function activeFilterFor(key) {
-    return key === role ? currentFilterId : remoteFilterId;
-  }
-
-  function tryDetectFaces() {
-    if (!previewActive || document.hidden || shutterBusy) return;
-    const now = performance.now();
-    const candidates = [slots.host, slots.guest].filter((s) => {
-      if (!s.video || s.video.readyState < 2 || s.video.videoWidth === 0) return false;
-      if (activeFilterFor(s.key) === 'none') return false;
-      if (!landmarkers[s.key]) return false;
-      return now - s.lastFaceAt >= FACE_INTERVAL;
-    });
-    if (candidates.length === 0) return;
-    const slot = candidates.reduce((a, b) => (a.lastFaceAt <= b.lastFaceAt ? a : b));
-    try {
-      const vw = slot.video.videoWidth;
-      const vh = slot.video.videoHeight;
-      const dw = 320;
-      const dh = Math.max(2, Math.round((320 * vh) / vw));
-      if (!slot.faceCv || slot.faceCv.width !== dw || slot.faceCv.height !== dh) {
-        slot.faceCv = document.createElement('canvas');
-        slot.faceCv.width = dw;
-        slot.faceCv.height = dh;
-      }
-      const fctx = slot.faceCv.getContext('2d');
-      fctx.drawImage(slot.video, 0, 0, dw, dh);
-      const landmarks = detectFace(landmarkers[slot.key], slot.faceCv, performance.now());
-      if (landmarks) {
-        slot.lastLandmarks = landmarks;
-        slot.lastLandmarksAt = performance.now();
-      }
-      slot.lastFaceAt = performance.now();
-    } catch {
-      // A transient detection failure must not stop the loop.
-    }
-  }
-
   function buildEntries() {
     const entries = [];
     for (const slot of [slots.host, slots.guest]) {
       const video = slot.video;
       if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
-      const lookId = slot.key === role ? currentLookId : remoteLookId;
+      const filmId = slot.key === role ? currentFilmId : remoteFilmId;
       entries.push({
         key: slot.key,
         source: video,
         sourceW: video.videoWidth,
         sourceH: video.videoHeight,
         mask: segmenter ? slot.lastMask : null,
-        landmarks: slot.lastLandmarks,
-        cssFilter: getLookById(lookId).filter
+        filmId,
+        cssFilter: getFilmById(filmId).filter
       });
     }
     return entries;
@@ -1908,12 +1831,9 @@ async function startSession(roomWatcher) {
     rafId = requestAnimationFrame(frame);
     const t = now || performance.now();
     trySegment();
-    tryDetectFaces();
     voiceTick(t);
     try {
-      compositor.render(buildEntries(), (entry, sctx, w, h, cover) => {
-        drawFilter(sctx, entry.landmarks, activeFilterFor(entry.key), w, h, cover, entry.key);
-      });
+      compositor.render(buildEntries());
     } catch (err) {
       console.warn('Compositor frame failed:', err?.message);
     }

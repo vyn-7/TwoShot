@@ -9,12 +9,11 @@
 <p align="center"><strong>Two of you. One frame.</strong></p>
 
 <p align="center">
-  A free, private, browser-based photobooth for exactly two people in different places —
-  synchronized countdown, shared background, one photo strip. No accounts. Nothing stored.
+  A browser photobooth for two people in different places. One synchronized countdown, one shared background, one photo strip. No accounts. Nothing stored on a server.
 </p>
 
 <p align="center">
-  <a href="https://online-photobooth.vercel.app/"><strong>▶ Open a booth — online-photobooth.vercel.app</strong></a>
+  <a href="https://two-shot-photobooth.vercel.app/"><strong>▶ Open a booth — two-shot-photobooth.vercel.app</strong></a>
 </p>
 
 <p align="center">
@@ -24,11 +23,11 @@
   <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=flat-square&logo=webrtc&logoColor=white" />
   <img alt="MediaPipe" src="https://img.shields.io/badge/MediaPipe-009688?style=flat-square&logo=mediapipe&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/tests-104%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/tests-106%20passing-brightgreen?style=flat-square" />
 </p>
 
 <p align="center">
-  <img src="docs-assets/landing.jpg" alt="Two Shot landing page — Two of you. One frame." width="860" />
+  <img src="docs-assets/strip.jpg" alt="Two Shot photo strip: two friends posing together with a vintage camera and phone" width="360" />
 </p>
 
 ---
@@ -41,29 +40,29 @@ Two people join the same short-lived room from their own browsers. Each browser 
 
 Nothing is stored server-side. Rooms expire. When the tab closes, the booth is gone.
 
-**Live demo:** https://online-photobooth.vercel.app/
+**Live demo:** https://two-shot-photobooth.vercel.app/
 
 ## The feature nobody else has: Afterglow
 
-Every photobooth gives you a PNG. **Afterglow gives you a memory you can open in 2040.**
+Every photobooth gives you a PNG. **Afterglow is a file you can still open years from now.**
 
 Afterglow is a single self-contained `.html` file with your selected frames embedded. No network, no dependencies, no server — it opens offline in any modern browser, forever. Inside it, a virtual safelight follows your pointer (as in a darkroom), and prints *develop* where the light lingers. You can pinch, zoom, and re-hang the strip like proof prints on a contact sheet.
 
-It's a deliberate statement about who owns a photo: the file is yours, it needs nothing from us to keep working, and it can never be deleted by a shutdown, a pricing change, or an expired subscription.
+The file is yours. It needs nothing from this server to keep working.
 
 ## Features
 
 - **True two-person booth** — host + guest, one shared stage, `together` (full-bleed, bottom-anchored) or `split` layouts for classic strips.
 - **Server-synchronized countdown** — both shutters fire on Supabase server time (`get_server_time()` + client offset), not on drifting local clocks.
-- **Local AI keying** — MediaPipe selfie segmentation + face-landmarker filters/looks run **on-device**; raw video never leaves the browser except peer-to-peer.
-- **Film looks** — Natural, Noir, Sepia, Gold, Faded, Chrome, Rose, Moonlight — graded per person before compositing, so the grade travels into the strip.
+- **Local AI keying** — MediaPipe selfie segmentation and all film grades run **on-device**; raw video never leaves the browser except peer-to-peer.
+- **Film treatments** — Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, and Flash — graded per person before compositing, with grain and vignette kept on the cutout, so the grade travels into the strip.
 - **Shared scenes** — procedural studio/backdrop scenes chosen by the host, rendered identically on both screens.
 - **Photo strip studio** — themes, orientations, captions, keeper selection, PNG export.
 - **Video recap** — countdown clips per slot stitched into a recap video (WebM/MP4 where supported), with still-frame fallback per slot.
 - **Afterglow keepsake** — the offline HTML darkroom described above.
 - **Passcode-locked rooms** — the room passcode is the one secret both sides share; it derives an AES-GCM key (PBKDF2, room-bound salt) that seals **all SDP/ICE signaling**. Anyone subscribing to the public Broadcast channel without the passcode sees ciphertext only, and forged plaintext is rejected — never downgraded.
 - **Server-issued roles** — host/guest tokens issued by the serverless API, proven again at `/api/room/authorize` before the booth opens; roles come from `?role=` never trusted on their own.
-- **Abuse controls** — Postgres-backed atomic rate limits (Supabase `consume_rate_limit` RPC) on every public endpoint — no external Redis to pay for or go down, uniform error responses (no room/passcode oracle), hourly cron cleanup of expired rooms.
+- **Abuse controls** — Postgres-backed atomic rate limits (Supabase `consume_rate_limit` RPC) on every public endpoint — no external Redis to pay for or go down, uniform error responses (no room/passcode oracle), daily cron cleanup of expired rooms (04:00 UTC).
 - **Zero cost, zero tracking** — Vite + Vercel Serverless + Supabase free tiers. No paid services, no billing info, no analytics.
 
 ## How it works
@@ -92,7 +91,7 @@ Trust boundaries are enforced server-side where the resource lives: passcode che
 | Layer | Choice | Why |
 |---|---|---|
 | Frontend | Vite + vanilla JavaScript / HTML / CSS | Smallest thing that fully serves two pages; no framework tax on a camera app |
-| Segmentation & filters | `@mediapipe/tasks-vision` (on-device WASM) | Keying + face landmarks locally; video stays on the device |
+| Segmentation & film | `@mediapipe/tasks-vision` (on-device WASM) | Keying and per-person grades locally; video stays on the device |
 | Signaling & room state | Supabase (Postgres + RLS + Realtime Broadcast/`postgres_changes`) | Durable room rows + ephemeral ICE broadcast, free tier, no custom server |
 | API | Vercel Serverless Functions (`api/`) | Passcode validation, rate limiting, authorization, cleanup cron |
 | Rate limiting | Postgres (`rate_limits` table + `consume_rate_limit` RPC) | Atomic fixed-window counters in the DB you already run — zero extra services, zero extra cost |
@@ -106,8 +105,8 @@ Locked architecture (see `AGENTS.md` in-repo notes / project plan): symmetric lo
 **Prerequisites:** Node 22, a free [Supabase](https://supabase.com) project, the `rate_limits` table + `consume_rate_limit` RPC (included in the schema below).
 
 ```bash
-git clone https://github.com/vyn-7/online-photobooth.git
-cd online-photobooth
+git clone https://github.com/vyn-7/TwoShot.git
+cd TwoShot
 npm install
 ```
 
@@ -139,7 +138,7 @@ npm run dev        # HTTPS Vite on :3000 + local API server on :3001
 4. **Verify:**
 
 ```bash
-npm test           # 104 tests (unit: filters, compositor, countdown, data channel, recap budget, API validation…)
+npm test           # 106 tests (unit: films, compositor, countdown, data channel, recap budget, API validation…)
 npm run build      # production build to dist/
 ```
 
@@ -154,7 +153,7 @@ src/
   main.js                  Landing create/join flows
   compositor.js            Symmetric local compositing (both browsers render the shared stage)
   segmentation.js          MediaPipe selfie segmentation
-  filters.js / looks.js    Face-landmarker filters + film looks (per-person grades)
+  films.js                 Photographic film grades + cached person-only overlays
   backgrounds.js           Shared procedural scenes
   webrtc.js                Peer connection, ICE trickle, reconnect/ICE-restart, sealed signaling
   signal-crypto.js         Passcode → AES-GCM sealing of SDP/ICE (PBKDF2, room-bound salt)
@@ -167,7 +166,7 @@ src/
   voice.js / proximity.js  Mic + presence helpers
 api/
   room/create.js join.js authorize.js start-capture.js
-  cleanup.js               Hourly cron sweep (CRON_SECRET-gated)
+  cleanup.js               Daily cron sweep of expired rooms (CRON_SECRET-gated)
   _lib/                    db, ratelimit (Postgres RPC), util (tokens/passcodes)
 public/                    brand mark, fonts, OG preview, robots.txt, sitemap.xml
 scripts/dev-api-server.mjs Local API mirror for `npm run dev`
@@ -181,7 +180,7 @@ tests/                     node:test suites
 - **No oracles:** wrong passcode, full room, expired room, and wrong token return the same status + message.
 - **Rate-limited everything public**, oversized inputs rejected before hashing work, `Cache-Control: no-store` on auth endpoints.
 - **Headers:** CSP (no `unsafe-eval`; `wasm-unsafe-eval` for MediaPipe only), `X-Frame-Options: DENY`, `nosniff`, HSTS, `Permissions-Policy` scoped to camera/mic on `self`.
-- **No media at rest:** frames live in browser memory and peer-to-peer transit only. Rooms (metadata rows) expire and are swept hourly.
+- **No media at rest:** frames live in browser memory and peer-to-peer transit only. Rooms (metadata rows) expire and are swept daily by cron.
 - Known residuals are documented honestly in-repo (e.g. role tokens in `sessionStorage` — an accepted trade-off of the two-party session model; Broadcast authorization limits). New security-sensitive work follows: validate → authenticate → authorize → resource controls → minimal safe response.
 
 ## SEO notes
@@ -196,7 +195,7 @@ Landing is indexable (`robots.txt` + `sitemap.xml` → `/` only), carries canoni
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Built as a portfolio piece: a camera app that treats privacy as architecture, not a settings toggle.
+MIT — see [LICENSE](LICENSE).Built as a portfolio piece: a camera app that treats privacy as architecture, not a settings toggle.
 
 ---
 

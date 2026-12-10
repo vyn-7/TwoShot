@@ -3,4 +3,4 @@ Allow: /
 Disallow: /room.html
 Disallow: /api/
 
-Sitemap: https://online-photobooth.vercel.app/sitemap.xml
+Sitemap: https://two-shot-photobooth.vercel.app/sitemap.xml

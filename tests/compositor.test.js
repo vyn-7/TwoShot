@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildMaskPixels,
+  drawableSize,
   fitCover,
   personMaskToImageData,
   MASK_NOISE_FLOOR
@@ -38,6 +39,23 @@ test('fitCover scales to cover and centers', () => {
 function alphaAt(rgba, size, x, y) {
   return rgba[(y * size + x) * 4 + 3];
 }
+
+test('drawableSize reads image and canvas dimensions', () => {
+  // <img> elements expose natural size; <canvas> exposes width/height.
+  assert.deepEqual(drawableSize({ naturalWidth: 1920, naturalHeight: 1080 }), {
+    width: 1920,
+    height: 1080
+  });
+  assert.deepEqual(drawableSize({ width: 1280, height: 720 }), {
+    width: 1280,
+    height: 720
+  });
+  // Painted backdrops are canvases and previously produced NaN geometry.
+  assert.deepEqual(drawableSize({ naturalWidth: 0, width: 1280, height: 720 }), {
+    width: 1280,
+    height: 720
+  });
+});
 
 test('personMaskToImageData maps confidence to alpha', () => {
   // interior pixels of a solid block are unaffected by edge feathering
