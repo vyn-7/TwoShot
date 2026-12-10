@@ -1,6 +1,6 @@
 /* ==========================================================================
    Two Shot — visual system
-   Cyanotype: deep-sea ink, aquamarine accent. Fraunces for the voice,
+   Pure black and white. Fraunces for headings,
    Instrument Sans for the interface, JetBrains Mono for the metadata.
    Cards, glass, and decoration-for-decoration's-sake are not part of it.
    ========================================================================== */
@@ -35,50 +35,52 @@
 }
 
 :root {
-  /* Cyanotype / deep-sea system. Hue ~195deg base, accent at 174deg.
-     No orange, yellow, or purple anywhere in the brand. */
-  --paper: #0b1e26;
-  --paper-2: #102a33;
-  --paper-3: #163743;
-  --ink: #e8eef2;
-  --faint: #a9c0c7;
-  --dim: #8fa9b3;
-  --line: #1d3d47;
-  --line-strong: #2a4f5c;
-  --accent: #19b8a6;
-  --accent-bright: #3fd3c0;
-  --accent-hover: #128a7d;
-  --accent-ink: #07272e;
-  --signal: #ff7a5c;
-  --ok: #4fbf8f;
-  --error: #ff8a70;
-  --veil: rgba(4, 18, 24, 0.72);
-  --radius: 5px;
+  /* Pure black and white only. No accent hue in the brand UI.
+     --accent is white (primary buttons/labels); --signal/--error are
+     functional states only, not decoration. Radius is generous
+     throughout: nothing sharp-edged. */
+  --paper: #000000;
+  --paper-2: #111111;
+  --paper-3: #1e1e1e;
+  --ink: #ffffff;
+  --faint: #d9d9d9;
+  --dim: #a8a8a8;
+  --line: #2b2b2b;
+  --line-strong: #4d4d4d;
+  --accent: #ffffff;
+  --accent-bright: #ffffff;
+  --accent-hover: #d9d9d9;
+  --accent-ink: #000000;
+  --signal: #8a8a8a;
+  --ok: #ffffff;
+  --error: #ffffff;
+  --veil: rgba(0, 0, 0, 0.72);
+  --radius: 16px;
   --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --shadow: 0 28px 70px rgba(0, 10, 14, 0.5);
+  --shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --paper: #eef4f3;
-  --paper-2: #ddecea;
-  --paper-3: #cfe2de;
-  --ink: #102a33;
-  --faint: #49636d;
-  --dim: #526f79;
-  --line: #bfd6d2;
-  --line-strong: #9dbdb8;
-  --accent: #0e7c86;
-  --accent-bright: #14a3ad;
-  --accent-hover: #0a5f68;
+  --paper: #ffffff;
+  --paper-2: #f2f2f2;
+  --paper-3: #e6e6e6;
+  --ink: #000000;
+  --faint: #3d3d3d;
+  --dim: #595959;
+  --line: #d9d9d9;
+  --line-strong: #b3b3b3;
+  --accent: #000000;
+  --accent-bright: #000000;
+  --accent-hover: #2b2b2b;
   --accent-ink: #ffffff;
-  --signal: #c2401f;
-  --ok: #1e7d55;
-  --error: #b3341a;
-  --veil: rgba(238, 244, 243, 0.82);
-  --shadow: 0 28px 70px rgba(16, 42, 51, 0.16);
+  --signal: #595959;
+  --ok: #000000;
+  --error: #000000;
+  --veil: rgba(255, 255, 255, 0.82);
+  --shadow: 0 28px 70px rgba(0, 0, 0, 0.14);
   color-scheme: light;
 }
 
@@ -96,7 +98,6 @@ body {
   min-height: 100vh;
   background-color: var(--paper);
   background-image:
-    radial-gradient(1200px 700px at 82% -12%, rgba(25, 184, 166, 0.07), transparent 62%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.20'/%3E%3C/svg%3E");
   background-attachment: fixed;
   color: var(--ink);
@@ -264,7 +265,7 @@ iframe:focus-visible {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(25, 184, 166, 0.16);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14);
 }
 
 /* ---- Buttons ------------------------------------------------------------ */
@@ -368,14 +369,13 @@ label {
 
 input {
   width: 100%;
-  border: none;
-  border-bottom: 1px solid var(--line-strong);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--paper-2);
   color: var(--ink);
   font-family: inherit;
   font-size: 1rem;
-  padding: 0.55rem 0 0.5rem;
+  padding: 0.65rem 0.85rem;
   transition: border-color 0.15s;
 }
 
@@ -384,8 +384,9 @@ input::placeholder {
 }
 
 input:focus {
-  outline: none;
-  border-bottom-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
 }
 
 input.code-input {
@@ -438,8 +439,13 @@ input.code-input {
    The archive strip is the only image; there is no sales funnel below it. */
 .landing {
   height: 100dvh;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+html, body.landing {
   overflow: hidden;
 }
 
@@ -649,10 +655,12 @@ input.code-input {
 .print-frame {
   position: relative;
   flex: none;
-  width: min(100%, calc((100dvh - 210px) * 1023 / 2320));
+  width: min(100%, calc((100dvh - 190px) * 1023 / 2320));
   min-width: 0;
   aspect-ratio: 1023 / 2320;
-  background: #e9f1ef;
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.38);
   transform: rotate(-1.1deg);
   transition: transform 0.35s ease;
@@ -1060,7 +1068,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   aspect-ratio: 16 / 9;
   background: #000;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: 18px;
   overflow: hidden;
   box-shadow: var(--shadow);
 }
@@ -1079,15 +1087,15 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 .canvas-frame::before {
   top: 13px;
   left: 13px;
-  border-top: 1px solid rgba(232, 238, 242, 0.7);
-  border-left: 1px solid rgba(232, 238, 242, 0.7);
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  border-left: 1px solid rgba(255, 255, 255, 0.7);
 }
 
 .canvas-frame::after {
   right: 13px;
   bottom: 13px;
-  border-right: 1px solid rgba(232, 238, 242, 0.7);
-  border-bottom: 1px solid rgba(232, 238, 242, 0.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.7);
 }
 
 .stage-canvas {
@@ -1429,7 +1437,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  box-shadow: 0 0 0 5px rgba(25, 184, 166, 0.14), 0 8px 24px rgba(0, 10, 14, 0.35);
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 .shutter:not(:disabled)::before {
@@ -1539,7 +1547,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   flex: 1;
   min-width: 0;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 12px;
   background: transparent;
   color: var(--dim);
   padding: 0.42rem 0.3rem;
@@ -1627,7 +1635,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   width: 100%;
   aspect-ratio: 16 / 10;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 12px;
   background-size: cover;
   background-position: center;
   transition: border-color 0.15s, outline-color 0.15s;
@@ -1667,7 +1675,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   height: 1.7rem;
   padding: 0;
   margin: 0;
-  border-radius: 3px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background-size: cover;
   background-position: center;
@@ -1691,7 +1699,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   align-items: center;
   gap: 0.65rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 12px;
   background: transparent;
   color: var(--faint);
   padding: 0.6rem;
@@ -1771,7 +1779,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   width: 100%;
   aspect-ratio: 1;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--paper-3);
 }
@@ -1832,7 +1840,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   flex: 1 1 auto;
   margin: 0;
   padding: 0.42rem 0.5rem;
-  border-radius: 4px;
+  border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--faint);
@@ -1896,7 +1904,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   display: block;
   padding: 0;
   aspect-ratio: 16 / 9;
-  border-radius: 4px;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--line);
   cursor: pointer;
@@ -1938,7 +1946,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   justify-content: center;
   font-family: var(--font-mono);
   font-size: 0.66rem;
-  border-radius: 3px;
+  border-radius: 12px;
 }
 
 .burst-thumb.selected .thumb-badge {
@@ -1953,7 +1961,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   font-family: var(--font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.08em;
-  color: rgba(232, 238, 242, 0.75);
+  color: rgba(255, 255, 255, 0.75);
 }
 
 .review-bar {
@@ -2002,7 +2010,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   top: 1rem;
   background: var(--paper-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 18px;
   padding: 1.2rem;
   min-height: 420px;
   display: flex;
@@ -2034,7 +2042,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   gap: 0.55rem;
   padding: 0.45rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 12px;
   background: transparent;
   color: var(--faint);
   cursor: pointer;
@@ -2054,7 +2062,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   width: 22px;
   height: 28px;
   flex: none;
-  border-radius: 2px;
+  border-radius: 12px;
   border: 1px solid rgba(0, 0, 0, 0.18);
 }
 
@@ -2068,7 +2076,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   height: 1.9rem;
   padding: 0;
   margin: 0;
-  border-radius: 3px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   cursor: pointer;
 }
@@ -2130,7 +2138,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   flex-direction: column;
   background: var(--paper-2);
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
+  border-radius: 21px;
   overflow: hidden;
   box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
 }
@@ -2188,7 +2196,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   padding: clamp(0.6rem, 1.8vw, 1rem);
   background: #16120e;
   border: 1px solid #2c241c;
-  border-radius: 6px;
+  border-radius: 18px;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
 }
 
@@ -2319,7 +2327,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
-  border-radius: 5px;
+  border-radius: 15px;
 }
 
 /* ---- Responsive --------------------------------------------------------- */
@@ -2353,7 +2361,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
     width: auto;
     max-height: calc(100dvh - 2rem);
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 18px;
     box-shadow: none;
     transform: none;
     visibility: visible;

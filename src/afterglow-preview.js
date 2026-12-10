@@ -31,7 +31,7 @@ function drawLatent(state) {
   ctx.fillStyle = 'rgba(28, 16, 6, 0.42)';
   ctx.fillRect(0, 0, w, h);
   const g = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.5, w * 0.8);
-  g.addColorStop(0, 'rgba(25, 184, 166, 0.08)');
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);

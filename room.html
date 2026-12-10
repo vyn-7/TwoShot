@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Two Shot booth — pose together through one synchronized countdown, then keep the strip." />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Booth · Two Shot</title>
+  <title>Room — Two Shot</title>
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -29,31 +29,12 @@
         <span id="room-id">······</span>
       </button>
       <button id="invite-btn" class="btn btn-small" type="button">Copy invite</button>
-      <span id="role-badge" class="role-pill">Host</span>
       <span id="connection-chip" class="connection-chip">Booth idle</span>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to light theme"></button>
     </div>
   </header>
 
   <main class="page room">
-    <ol class="steps" aria-label="Session progress">
-      <li data-step="setup">
-        <span class="step-num">1</span>
-        <span class="step-body"><strong>Scene</strong></span>
-      </li>
-      <li data-step="capture">
-        <span class="step-num">2</span>
-        <span class="step-body"><strong>Shoot</strong></span>
-      </li>
-      <li data-step="review">
-        <span class="step-num">3</span>
-        <span class="step-body"><strong>Pick</strong></span>
-      </li>
-      <li data-step="export">
-        <span class="step-num">4</span>
-        <span class="step-body"><strong>Keep</strong></span>
-      </li>
-    </ol>
 
     <p class="roleline" id="role-label"></p>
 
@@ -75,7 +56,7 @@
           <canvas id="stage-canvas" class="stage-canvas" aria-label="Combined live stage"></canvas>
           <div id="flash-overlay" class="flash-overlay hidden"></div>
           <div id="countdown-overlay" class="countdown-overlay hidden">
-            <div id="countdown-title" class="countdown-title">Get ready</div>
+            <div id="countdown-title" class="countdown-title">Ready</div>
             <span id="countdown-number" class="countdown-number"></span>
           </div>
         </div>
@@ -92,12 +73,12 @@
 
           <div class="dock-center">
             <button id="start-btn" class="shutter hidden" type="button" aria-label="Start countdown" disabled></button>
-            <span id="shutter-hint" class="dock-hint">Host starts</span>
+            <span id="shutter-hint" class="dock-hint">Host: press to start</span>
           </div>
 
           <div class="dock-right">
             <div class="ready-panel">
-              <p id="ready-status" class="ready-status" role="status">Ready?</p>
+              <p id="ready-status" class="ready-status" role="status">Mark yourself ready</p>
               <button id="ready-btn" class="btn btn-primary" type="button">Ready</button>
             </div>
             <div class="mic-row">
@@ -157,27 +138,27 @@
       <div id="selection-phase">
         <div class="review-head">
           <div>
-            <h2>Pick.</h2>
+            <h2>Choose photos</h2>
             <p id="selection-counter" class="sub"></p>
           </div>
           <div class="review-tools">
-            <button id="review-stage-btn" class="btn btn-quiet btn-small" type="button">Back to stage</button>
+            <button id="review-stage-btn" class="btn btn-quiet btn-small" type="button">Back to camera</button>
           </div>
         </div>
 
-        <p id="burst-waiting" class="sub hidden">Receiving frames…</p>
+        <p id="burst-waiting" class="sub hidden">Receiving photos…</p>
         <div class="meter" aria-hidden="true"><span id="selection-meter-fill" class="meter-fill"></span></div>
         <div id="burst-grid" class="burst-grid"></div>
 
         <div class="review-bar">
-          <span class="review-count">Tap order = strip order</span>
-          <button id="confirm-selection-btn" class="btn btn-primary" type="button">Make strip</button>
+          <span class="review-count">Tap to select, in strip order</span>
+          <button id="confirm-selection-btn" class="btn btn-primary" type="button">Continue</button>
         </div>
       </div>
 
       <div id="strip-customization" class="hidden">
         <div class="finish-head">
-          <h2>Strip.</h2>
+          <h2>Download</h2>
         </div>
 
         <div class="finish-grid">
@@ -194,26 +175,26 @@
 
             <div class="caption-field">
               <label for="strip-caption-input">Caption</label>
-              <input id="strip-caption-input" type="text" placeholder="you &amp; me, same frame" maxlength="40" />
+              <input id="strip-caption-input" type="text" placeholder="Add a caption (optional)" maxlength="40" />
             </div>
 
             <div class="finish-actions">
               <button id="download-strip-btn" class="btn btn-primary" type="button">
-                <span>Download the strip</span>
+                <span>Download photo strip</span>
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6.5 10.5L12 16l5.5-5.5M4 20h16"/></svg>
               </button>
               <button id="afterglow-btn" class="btn btn-ghost" type="button">
-                <span>Preview Afterglow</span>
+                <span>Preview Afterglow file</span>
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
               </button>
               <button id="download-recap-btn" class="btn btn-ghost" type="button">
-                <span>Recap video</span>
+                <span>Download recap video</span>
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>
               </button>
             </div>
 
             <div class="finish-secondary">
-              <button id="back-to-selection-btn" class="btn btn-small" type="button">Back to photos</button>
+              <button id="back-to-selection-btn" class="btn btn-small" type="button">Choose photos</button>
               <button id="retake-btn" class="btn btn-small" type="button">Retake</button>
             </div>
 
@@ -233,7 +214,7 @@
         <div class="modal-head">
           <div>
             <h2 id="afterglow-title">Afterglow</h2>
-            <p>Move to develop.</p>
+            <p>Move your pointer over the photos.</p>
           </div>
           <button id="afterglow-close" class="icon-btn" type="button" aria-label="Close Afterglow preview">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -242,7 +223,7 @@
         <div id="afterglow-preview" class="afterglow-preview" aria-live="polite"></div>
         <div class="modal-actions">
           <span id="afterglow-note" class="modal-note">Offline file</span>
-          <button id="afterglow-download" class="btn btn-primary" type="button">Download .html</button>
+          <button id="afterglow-download" class="btn btn-primary" type="button">Download file</button>
         </div>
       </div>
     </div>

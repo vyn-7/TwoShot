@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Two Shot: a private online photobooth for two. Nothing stored." />
+  <meta name="description" content="Two Shot is an online photobooth for two people. Create a room, share the code, take photos together. No account. Photos are not stored." />
   <meta name="robots" content="index, follow" />
-  <title>Two Shot · A photobooth for two</title>
+  <title>Two Shot — Online Photobooth for Two</title>
   <link rel="canonical" href="https://two-shot-photobooth.vercel.app/" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Two Shot · Two of you. One frame." />
-  <meta property="og:description" content="A shared photobooth for two. One synchronized countdown, one strip, both of you. Nothing stored." />
+  <meta property="og:title" content="Two Shot — Online Photobooth for Two" />
+  <meta property="og:description" content="Create a room, share the code, take photos together. No account. Photos are not stored." />
   <meta property="og:url" content="https://two-shot-photobooth.vercel.app/" />
   <meta property="og:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
   <meta property="og:site_name" content="Two Shot" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Two Shot · Two of you. One frame." />
-  <meta name="twitter:description" content="A shared photobooth for two. One synchronized countdown, one strip, both of you. Nothing stored." />
+  <meta name="twitter:title" content="Two Shot — Online Photobooth for Two" />
+  <meta name="twitter:description" content="Create a room, share the code, take photos together. No account. Photos are not stored." />
   <meta name="twitter:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/brand/favicon.svg" />
@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/src/style.css" />
   <script src="/theme-boot.js"></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"A private online photobooth for two. Nothing stored."}
+  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"Online photobooth for two people. Create a room, share the code, take photos together. No account. Photos are not stored."}
   </script>
 </head>
 <body class="landing">
@@ -38,21 +38,19 @@
       <span class="brand-word">Two Shot</span>
     </a>
     <div class="lobby-bar-tools">
-      <span class="lobby-state"><span class="status-dot" aria-hidden="true"></span>No account · nothing stored</span>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to light theme"></button>
     </div>
   </header>
 
   <main class="lobby">
     <section class="lobby-copy" aria-labelledby="lobby-title">
-      <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>A photobooth for two</p>
-      <h1 id="lobby-title">Two of you.<br /><em>One frame.</em></h1>
-      <p class="lede">Two cameras. One countdown. One strip.</p>
+      <h1 id="lobby-title">Online photobooth<br />for two people</h1>
+      <p class="lede">Create a room, share the code, and take photos together from your own cameras. No account. Photos stay in your browser.</p>
 
       <div id="enter" class="entry" aria-label="Open or join a booth">
         <div class="tabs" role="tablist" aria-label="Open or join">
-          <button id="tab-host" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="host-panel">Host a room</button>
-          <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false" aria-controls="join-panel">Join with a code</button>
+          <button id="tab-host" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="host-panel">Create room</button>
+          <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false" aria-controls="join-panel">Join room</button>
         </div>
 
         <div id="host-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-host">
@@ -62,8 +60,8 @@
               <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. river-stone-7" required />
               <button id="suggest-passcode" class="btn btn-small" type="button">Suggest</button>
             </div>
-            <button type="submit" id="create-btn" class="btn btn-primary btn-block">Open the booth</button>
-            <p class="form-note">2-hour room. Then gone.</p>
+            <button type="submit" id="create-btn" class="btn btn-primary btn-block">Create room</button>
+            <p class="form-note">Room expires after 2 hours.</p>
           </form>
         </div>
 
@@ -76,11 +74,11 @@
               </div>
               <div>
                 <label for="join-passcode">Passcode</label>
-                <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+                <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Passcode" required />
               </div>
             </div>
-            <button type="submit" id="join-btn" class="btn btn-primary btn-block">Enter the booth</button>
-            <p class="form-note">No account needed.</p>
+            <button type="submit" id="join-btn" class="btn btn-primary btn-block">Join room</button>
+            <p class="form-note">Enter the code from your host.</p>
           </form>
         </div>
 

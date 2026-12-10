@@ -106,12 +106,14 @@ startBtn.innerHTML = ICONS.camera;
 
 if (roomId) $('room-id').textContent = roomId;
 $('role-label').textContent = role === 'host'
-  ? 'Host. Send the invite.'
-  : 'Guest. Host starts.';
+  ? 'You are the host. Share the invite link below.'
+  : 'You are the guest. Wait for the host to start.';
 
 const roleBadge = $('role-badge');
-roleBadge.textContent = role === 'host' ? 'Host' : 'Guest';
-roleBadge.classList.toggle('guest', role === 'guest');
+if (roleBadge) {
+  roleBadge.textContent = role === 'host' ? 'Host' : 'Guest';
+  roleBadge.classList.toggle('guest', role === 'guest');
+}
 
 // ---- Theme ---------------------------------------------------------------
 const themeToggle = $('theme-toggle');
@@ -133,8 +135,8 @@ renderThemeToggle();
 // ---- Invite --------------------------------------------------------------
 function inviteText() {
   const url = `${window.location.origin}/?room=${encodeURIComponent(roomId)}`;
-  if (!passcode) return `Join me on Two Shot: ${url}`;
-  return `Join me on Two Shot\n${url}\nPasscode: ${passcode}`;
+  if (!passcode) return `Join my Two Shot room: ${url}`;
+  return `Join my Two Shot room:\n${url}\nPasscode: ${passcode}`;
 }
 
 async function copyInvite() {
@@ -159,7 +161,7 @@ async function copyInvite() {
     await navigator.clipboard.writeText(text);
     succeed();
   } catch {
-    window.prompt('Send this to your guest:', text);
+    window.prompt('Send this link to your guest:', text);
   }
 }
 
@@ -262,7 +264,7 @@ function showError(message) {
   roomShellEl?.classList.add('hidden');
   setDrawer(false);
   if (errorMessageEl) errorMessageEl.textContent = message;
-  setConnection('Disconnected');
+  setConnection('Not connected');
 }
 
 function hideError() {
@@ -476,7 +478,7 @@ async function startSession(roomWatcher) {
       if (error) console.warn('Could not mark presence:', error.message);
     });
 
-  statusEl.textContent = 'Opening…';
+  statusEl.textContent = 'Starting camera…';
   let segmenter;
   try {
     segmenter = await createSegmenter();
@@ -798,26 +800,26 @@ async function startSession(roomWatcher) {
         ? 'Press the shutter when you are ready'
         : 'Host starts when both ready';
       if (bothReady) {
-        readyStatusEl.textContent = 'Both ready.';
+        readyStatusEl.textContent = 'Both ready. Host: press the shutter.';
       } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'Guest ready.';
+        readyStatusEl.textContent = 'Guest is ready.';
       } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'Ready. Waiting for guest.';
+        readyStatusEl.textContent = 'You are ready. Waiting for the guest.';
       } else {
-        readyStatusEl.textContent = 'Ready?';
+        readyStatusEl.textContent = 'Mark yourself ready when you are in frame.';
       }
     } else {
       startBtn.classList.add('hidden');
       if (bothReady) {
-        readyStatusEl.textContent = 'Both ready.';
+        readyStatusEl.textContent = 'Both ready. Host: press the shutter.';
       } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'Host ready.';
+        readyStatusEl.textContent = 'Host is ready.';
       } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'Ready. Waiting for host.';
+        readyStatusEl.textContent = 'You are ready. Waiting for the host.';
       } else {
-        readyStatusEl.textContent = 'Ready?';
+        readyStatusEl.textContent = 'Mark yourself ready when you are in frame.';
       }
-      shutterHintEl.textContent = 'Host starts';
+      shutterHintEl.textContent = 'Host: press to start';
     }
   }
 
@@ -885,7 +887,7 @@ async function startSession(roomWatcher) {
       if (!slots[otherRole].video) slots[otherRole].video = makeVideoElement(stream);
       ensureRemoteAudio(stream);
       voice.attach(otherRole, stream);
-      statusEl.textContent = 'Linking…';
+      statusEl.textContent = 'Connecting…';
     },
     onDataChannel(dcm) {
       dataChannelManager = dcm;
@@ -979,7 +981,7 @@ async function startSession(roomWatcher) {
         case 'connected':
           statusEl.textContent = 'Connected';
           statusEl.classList.add('live');
-          setConnection('Booth live', true);
+          setConnection('Connected', true);
           break;
         case 'reconnecting':
           statusEl.textContent = 'Reconnecting…';
@@ -988,7 +990,7 @@ async function startSession(roomWatcher) {
           break;
         case 'failed':
           statusEl.classList.remove('live');
-          setConnection('Disconnected', false);
+          setConnection('Not connected', false);
           showError(
             detail?.hasRelay === false
               ? 'Could not connect. Your network may block the relay servers for this call. Try a different network or disable your VPN.'
@@ -1003,7 +1005,7 @@ async function startSession(roomWatcher) {
     }
   };
 
-  setConnection('Keying room', false);
+  setConnection('Camera on', false);
   statusEl.textContent = role === 'host'
     ? 'Waiting for guest…'
     : 'Connecting to the host…';
@@ -1523,7 +1525,7 @@ async function startSession(roomWatcher) {
     if (!afterglowModal) return;
     const frames = selectedFrameBlobs();
     if (frames.length === 0) {
-      if (afterglowNote) afterglowNote.textContent = 'Pick a frame first.';
+      if (afterglowNote) afterglowNote.textContent = 'Select at least one photo.';
       return;
     }
 
@@ -1531,7 +1533,7 @@ async function startSession(roomWatcher) {
     afterglowModal.classList.remove('hidden');
     afterglowPreview.innerHTML = '';
     afterglowDownloadBtn.disabled = false;
-    if (afterglowNote) afterglowNote.textContent = 'Offline file';
+    if (afterglowNote) afterglowNote.textContent = 'Single file. Works offline.';
     document.body.style.overflow = 'hidden';
     afterglowCloseBtn?.focus();
 
@@ -1745,7 +1747,7 @@ async function startSession(roomWatcher) {
     }
     if (!sessionActive) {
       readyBtn.disabled = slot.isClose;
-      readyBtn.title = slot.isClose ? 'Too close.' : '';
+      readyBtn.title = slot.isClose ? 'Too close to the camera. Step back.' : '';
     }
   }
 

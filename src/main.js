@@ -123,7 +123,7 @@ document.getElementById('suggest-passcode')?.addEventListener('click', () => {
   input.type = 'text';
   input.focus();
   input.select();
-  showMessage('Passcode ready. Share it with your guest when you send the room code.');
+  showMessage('Passcode set. Share it with your guest.');
 });
 
 // ---- Create a room -------------------------------------------------------
@@ -132,7 +132,7 @@ document.getElementById('create-form')?.addEventListener('submit', async (e) => 
   const btn = document.getElementById('create-btn');
   const passcode = document.getElementById('create-passcode').value;
   setLoading(btn, true);
-  showMessage('Opening the booth…');
+  showMessage('Creating room…');
   try {
     const { roomId, hostToken } = await postJson('/api/room/create', {
       passcode,
@@ -157,7 +157,7 @@ document.getElementById('join-form')?.addEventListener('submit', async (e) => {
   const roomId = document.getElementById('join-room-id').value.trim().toUpperCase();
   const passcode = document.getElementById('join-passcode').value;
   setLoading(btn, true);
-  showMessage('Joining the booth…');
+  showMessage('Joining room…');
   try {
     const { guestToken } = await postJson('/api/room/join', {
       roomId,
