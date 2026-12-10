@@ -64,7 +64,11 @@
         <div class="stage-dock">
           <div class="dock-left">
             <ul id="participants" class="participants" aria-label="Participants"></ul>
-            <div id="session-timer" class="session-timer" role="timer" aria-label="Room time remaining"><span id="session-timer-fill"></span></div>
+            <div class="session-countdown" role="timer" aria-label="Room time remaining">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+              <span id="session-timer" class="session-timer"><span id="session-timer-fill"></span></span>
+              <span id="session-timer-text" class="session-timer-text mono"></span>
+            </div>
             <button id="scene-open" class="btn btn-small scene-toggle" type="button" aria-expanded="false" aria-controls="scene-drawer">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M3 8.5h3l1.5-2.5h9L18 8.5h3v11H3z"/></svg>
               <span id="scene-label">Scene</span>
@@ -199,7 +203,7 @@
 
             <div id="recap-progress-container" class="meter hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Video progress">
               <div id="recap-bar" class="meter-fill"></div>
-              <span id="recap-label" class="meter-text">Generating video…</span>
+              <span id="recap-label" class="meter-text">Video…</span>
             </div>
             <p id="recap-note" class="finish-note" role="status"></p>
           </div>

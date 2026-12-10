@@ -48,6 +48,7 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('peer-status');
 const participantsEl = $('participants');
 const sessionTimerEl = $('session-timer');
+const sessionTimerText = $('session-timer-text');
 const sessionTimerFill = $('session-timer-fill');
 const errorBox = $('error-box');
 const errorMessageEl = $('error-message');
@@ -339,8 +340,9 @@ function watchRoomRow() {
     const leftMs = Math.max(0, new Date(room.expires_at).getTime() - Date.now());
     const frac = Math.max(0, Math.min(1, leftMs / totalMs));
     if (sessionTimerFill) sessionTimerFill.style.width = `${Math.round(frac * 100)}%`;
+    const mins = Math.round(leftMs / 60000);
+    if (sessionTimerText) sessionTimerText.textContent = `${mins} min left`;
     if (sessionTimerEl) {
-      const mins = Math.round(leftMs / 60000);
       sessionTimerEl.setAttribute('aria-label', `About ${mins} minutes left`);
     }
     onRoomUpdate?.(room);
@@ -350,7 +352,7 @@ function watchRoomRow() {
     if (disposed) return;
     const { data, error } = await supabase
       .from('rooms')
-      .select('expires_at, host_joined, guest_joined, background, ready_host, ready_guest, layout, capture_starts_at')
+      .select('expires_at, host_joined, guest_joined, background, ready_host, ready_guest, layout, film, capture_starts_at')
       .eq('id', roomId)
       .maybeSingle();
     if (error && error.code !== 'PGRST116') {
@@ -498,7 +500,6 @@ async function startSession(roomWatcher) {
   sessionStarting = false;
   roomShellEl?.classList.remove('hidden');
   stageArea.classList.remove('hidden');
-  stageArea.removeAttribute('aria-busy');
 
   const isLowEnd = (() => {
     if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) return true;
@@ -537,8 +538,9 @@ async function startSession(roomWatcher) {
   let currentThemeId = STRIP_THEMES[0].id;
   let currentOrientationId = STRIP_ORIENTATIONS[0].id;
   let currentCaption = '';
-  let currentFilmId = 'natural';
-  let remoteFilmId = 'natural';
+  // One film for the whole room (stored in rooms.film). Both browsers
+  // render the same grade on both people; the picker just writes it.
+  let sharedFilmId = 'natural';
   let sessionActive = false;
   let previewActive = true;
   let dataChannelManager = null;
@@ -776,18 +778,29 @@ async function startSession(roomWatcher) {
     }
   }
 
-  function selectFilm(id) {
-    const film = getFilmById(id);
-    currentFilmId = film.id;
+  function markFilmPicker(id) {
     for (const tile of filmPickerEl.querySelectorAll('.film-tile')) {
-      const active = tile.dataset.filmId === currentFilmId;
+      const active = tile.dataset.filmId === id;
       tile.classList.toggle('is-active', active);
       tile.setAttribute('aria-pressed', String(active));
     }
-    dataChannelManager?.sendJson({ type: 'film', filmId: currentFilmId });
   }
 
-  renderFilmPicker(currentFilmId);
+  function selectFilm(id) {
+    const film = getFilmById(id);
+    sharedFilmId = film.id;
+    markFilmPicker(film.id);
+    supabase
+      .from('rooms')
+      .update({ film: film.id })
+      .eq('id', roomId)
+      .then(({ error }) => {
+        if (error) console.warn('Could not set the film:', error.message);
+      });
+    dataChannelManager?.sendJson({ type: 'film', filmId: film.id });
+  }
+
+  renderFilmPicker(sharedFilmId);
 
   // ---- Ready state -------------------------------------------------------
   function updateReadyUI(hostReady, guestReady) {
@@ -852,6 +865,12 @@ async function startSession(roomWatcher) {
     if (!room) return;
     lastRoom = room;
 
+    const filmId = room.film ? getFilmById(room.film).id : sharedFilmId;
+    if (filmId !== sharedFilmId) {
+      sharedFilmId = filmId;
+      markFilmPicker(filmId);
+    }
+
     const bgId = room.background || DEFAULT_BACKGROUND;
     if (bgId !== lastBgId) {
       lastBgId = bgId;
@@ -883,7 +902,7 @@ async function startSession(roomWatcher) {
   function sendPeerState() {
     dataChannelManager?.sendJson({
       type: 'state-sync',
-      filmId: currentFilmId,
+      filmId: sharedFilmId,
       micOn: hasLiveMic(localStream) ? micEnabled : false
     });
   }
@@ -916,7 +935,8 @@ async function startSession(roomWatcher) {
       if (msg.type === 'hello') {
         sendPeerState();
       } else if (msg.type === 'state-sync') {
-        remoteFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
+        sharedFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
+        markFilmPicker(sharedFilmId);
         remoteMicOn = msg.micOn !== false;
         renderParticipants();
       } else if (msg.type === 'selection') {
@@ -951,7 +971,8 @@ async function startSession(roomWatcher) {
         if (Number.isFinite(msg.totalShots)) totalShots = Math.min(16, Math.max(1, Math.floor(msg.totalShots)));
         if (!selectionConfirmed) updateBurstSelection();
       } else if (msg.type === 'film' || msg.type === 'look') {
-        remoteFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
+        sharedFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
+        markFilmPicker(sharedFilmId);
       } else if (msg.type === 'mic') {
         remoteMicOn = msg.on !== false;
         renderParticipants();
@@ -1815,7 +1836,7 @@ async function startSession(roomWatcher) {
     for (const slot of [slots.host, slots.guest]) {
       const video = slot.video;
       if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
-      const filmId = slot.key === role ? currentFilmId : remoteFilmId;
+      const filmId = sharedFilmId;
       entries.push({
         key: slot.key,
         source: video,
@@ -1852,6 +1873,7 @@ async function startSession(roomWatcher) {
     voiceTick(t);
     try {
       compositor.render(buildEntries());
+      if (stageArea.getAttribute('aria-busy') === 'true') stageArea.removeAttribute('aria-busy');
     } catch (err) {
       console.warn('Compositor frame failed:', err?.message);
     }

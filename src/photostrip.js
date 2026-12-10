@@ -168,12 +168,14 @@ export function computeStripGeometry(count, layoutDescriptor) {
     };
   }
 
-  // Default: vertical photo strip (single column)
-  const photoW = 820;
-  const photoH = 460; // 16:9 ratio matching 1280x720 stage, slightly taller
-  const padding = 40;
-  const gap = 30;
-  const footerH = 120;
+  // Default: vertical photo strip (single column, tall canvas).
+  // Width-driven like a real booth strip: fixed narrow canvas, frames
+  // stack by height so the result is unmistakably portrait for any count.
+  const photoW = 640;
+  const photoH = 400;
+  const padding = 36;
+  const gap = 28;
+  const footerH = 110;
   const canvasW = padding * 2 + photoW;
   const canvasH = padding * 2 + count * photoH + (count - 1) * gap + footerH;
   const cells = [];
@@ -222,8 +224,14 @@ export async function renderPhotoStrip({
   const count = validImages.length;
   if (count === 0) throw new Error('No photos to render');
 
-  // Override layout for horizontal orientation
-  const effectiveLayout = orientation === 'horizontal' ? { id: 'horizontal', cols: 0, rows: 1 } : layoutType;
+  // Orientation wins over grid layout: picking Vertical must produce a
+  // tall single-column strip even when the room layout is a 2x2 grid.
+  const effectiveLayout =
+    orientation === 'horizontal'
+      ? { id: 'horizontal', cols: 0, rows: 1 }
+      : orientation === 'vertical'
+        ? { id: 'vertical', cols: 1, rows: 0 }
+        : layoutType;
   const geometry = computeStripGeometry(count, effectiveLayout);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
