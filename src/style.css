@@ -1349,20 +1349,22 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   height: 0.9rem;
 }
 
-.session-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  color: var(--dim);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  white-space: nowrap;
+.session-timer {
+  width: 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--paper-3);
+  overflow: hidden;
+  flex: none;
 }
 
-.session-meta .icon {
-  width: 0.8rem;
-  height: 0.8rem;
+.session-timer > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--ink);
+  border-radius: 999px;
+  transition: width 1s linear;
 }
 
 .connection-chip {
@@ -2662,4 +2664,43 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---- Loading (skeleton + busy) -------------------------------------------
+   Placeholders reserve the real layout while camera/API work runs, so the
+   page never jumps or flashes blank. Reduced-motion safe. */
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, var(--paper-2) 40%, var(--paper-3) 50%, var(--paper-2) 60%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes skeleton-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -80% 0; }
+}
+
+.btn[aria-busy='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.stage-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+[aria-busy='true'] .stage-skeleton {
+  display: block;
+}
+
+.stage-skeleton {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }

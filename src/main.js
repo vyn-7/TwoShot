@@ -93,6 +93,8 @@ function showMessage(text, isError = false) {
 function setLoading(btn, disabled) {
   if (!btn) return;
   btn.disabled = disabled;
+  if (disabled) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
 }
 
 async function postJson(url, body) {

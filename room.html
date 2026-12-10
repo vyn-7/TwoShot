@@ -29,7 +29,6 @@
         <span id="room-id">······</span>
       </button>
       <button id="invite-btn" class="btn btn-small" type="button">Copy invite</button>
-      <span id="connection-chip" class="connection-chip">Booth idle</span>
       <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to light theme"></button>
     </div>
   </header>
@@ -47,12 +46,13 @@
     </div>
 
     <div class="room-shell">
-      <section id="stage-area" class="hidden stage" aria-label="Shared stage">
+      <section id="stage-area" class="hidden stage" aria-label="Shared stage" aria-busy="true">
         <p id="proximity-warning" class="proximity hidden" role="alert">
           Too close. Step back.
         </p>
 
         <div class="canvas-frame">
+          <div class="skeleton stage-skeleton" aria-hidden="true"></div>
           <canvas id="stage-canvas" class="stage-canvas" aria-label="Combined live stage"></canvas>
           <div id="flash-overlay" class="flash-overlay hidden"></div>
           <div id="countdown-overlay" class="countdown-overlay hidden">
@@ -64,7 +64,7 @@
         <div class="stage-dock">
           <div class="dock-left">
             <ul id="participants" class="participants" aria-label="Participants"></ul>
-            <p id="session-meta" class="session-meta"></p>
+            <div id="session-timer" class="session-timer" role="timer" aria-label="Room time remaining"><span id="session-timer-fill"></span></div>
             <button id="scene-open" class="btn btn-small scene-toggle" type="button" aria-expanded="false" aria-controls="scene-drawer">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M3 8.5h3l1.5-2.5h9L18 8.5h3v11H3z"/></svg>
               <span id="scene-label">Scene</span>
@@ -72,13 +72,12 @@
           </div>
 
           <div class="dock-center">
-            <button id="start-btn" class="shutter hidden" type="button" aria-label="Start countdown" disabled></button>
-            <span id="shutter-hint" class="dock-hint">Host: press to start</span>
+            <button id="start-btn" class="shutter hidden" type="button" aria-label="Start countdown" disabled aria-busy="true"></button>
+            <span id="shutter-hint" class="dock-hint" aria-hidden="true"></span>
           </div>
 
           <div class="dock-right">
             <div class="ready-panel">
-              <p id="ready-status" class="ready-status" role="status">Mark yourself ready</p>
               <button id="ready-btn" class="btn btn-primary" type="button">Ready</button>
             </div>
             <div class="mic-row">
@@ -87,7 +86,7 @@
           </div>
         </div>
 
-        <p id="peer-status" class="sr-only" role="status">Starting camera…</p>
+        <p id="peer-status" class="sr-only" role="status"></p>
 
         <div id="capture-progress" class="meter hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Capture progress">
           <div id="capture-bar" class="meter-fill"></div>

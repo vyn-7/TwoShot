@@ -47,7 +47,8 @@ const $ = (id) => document.getElementById(id);
 
 const statusEl = $('peer-status');
 const participantsEl = $('participants');
-const sessionMetaEl = $('session-meta');
+const sessionTimerEl = $('session-timer');
+const sessionTimerFill = $('session-timer-fill');
 const errorBox = $('error-box');
 const errorMessageEl = $('error-message');
 const retryBtn = $('retry-btn');
@@ -57,10 +58,10 @@ const bgPickerEl = $('bg-picker');
 const proximityEl = $('proximity-warning');
 const layoutPickerEl = $('layout-picker');
 const filmPickerEl = $('film-picker');
-const readyStatusEl = $('ready-status');
+const readyStatusEl = { textContent: '' }; // ready state shown by button + dots, not text
 const readyBtn = $('ready-btn');
 const startBtn = $('start-btn');
-const shutterHintEl = $('shutter-hint');
+const shutterHintEl = { textContent: '' };
 const micBtn = $('mic-btn');
 const countdownOverlay = $('countdown-overlay');
 const countdownTitle = $('countdown-title');
@@ -74,7 +75,7 @@ const sceneCloseBtn = $('scene-close');
 const sceneScrim = $('scene-scrim');
 const sceneDrawer = $('scene-drawer');
 const sceneLabelEl = $('scene-label');
-const connectionChip = $('connection-chip');
+const connectionChip = null; // status is shown by dots/controls, not text
 
 const reviewArea = $('review-area');
 const selectionPhaseEl = $('selection-phase');
@@ -258,6 +259,7 @@ function setConnection(label, live = false) {
 
 // ---- Error surface -------------------------------------------------------
 function showError(message) {
+  stageArea?.removeAttribute('aria-busy');
   errorBox?.classList.remove('hidden');
   stageArea?.classList.add('hidden');
   reviewArea?.classList.add('hidden');
@@ -333,9 +335,13 @@ function watchRoomRow() {
   function applyRoom(room) {
     if (!room || disposed) return;
     lastRoom = room;
-    const minsLeft = Math.max(0, Math.round((new Date(room.expires_at) - Date.now()) / 60000));
-    if (sessionMetaEl) {
-      sessionMetaEl.innerHTML = `${ICONS.clock}<span>Closes in ${minsLeft} min</span>`;
+    const totalMs = 2 * 60 * 60 * 1000;
+    const leftMs = Math.max(0, new Date(room.expires_at).getTime() - Date.now());
+    const frac = Math.max(0, Math.min(1, leftMs / totalMs));
+    if (sessionTimerFill) sessionTimerFill.style.width = `${Math.round(frac * 100)}%`;
+    if (sessionTimerEl) {
+      const mins = Math.round(leftMs / 60000);
+      sessionTimerEl.setAttribute('aria-label', `About ${mins} minutes left`);
     }
     onRoomUpdate?.(room);
   }
@@ -492,6 +498,7 @@ async function startSession(roomWatcher) {
   sessionStarting = false;
   roomShellEl?.classList.remove('hidden');
   stageArea.classList.remove('hidden');
+  stageArea.removeAttribute('aria-busy');
 
   const isLowEnd = (() => {
     if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) return true;
@@ -825,12 +832,19 @@ async function startSession(roomWatcher) {
 
   readyBtn.addEventListener('click', async () => {
     voice.resume();
-    if (sessionActive || slots[role].isClose) return;
+    if (sessionActive || slots[role].isClose || readyBtn.disabled) return;
+    readyBtn.disabled = true;
+    readyBtn.setAttribute('aria-busy', 'true');
     const field = role === 'host' ? 'ready_host' : 'ready_guest';
-    await supabase
-      .from('rooms')
-      .update({ [field]: !iAmReady })
-      .eq('id', roomId);
+    try {
+      await supabase
+        .from('rooms')
+        .update({ [field]: !iAmReady })
+        .eq('id', roomId);
+    } finally {
+      readyBtn.disabled = false;
+      readyBtn.removeAttribute('aria-busy');
+    }
   });
 
   // ---- Room state --------------------------------------------------------
@@ -1045,6 +1059,7 @@ async function startSession(roomWatcher) {
     voice.resume();
     if (role !== 'host' || sessionActive) return;
     startBtn.disabled = true;
+    startBtn.setAttribute('aria-busy', 'true');
     const hostToken = sessionStorage.getItem('photobooth:hostToken');
     try {
       const res = await fetch('/api/room/start-capture', {
@@ -1059,6 +1074,7 @@ async function startSession(roomWatcher) {
     } catch (err) {
       console.error('Failed to start capture:', err);
       startBtn.disabled = false;
+      startBtn.removeAttribute('aria-busy');
       readyStatusEl.textContent = 'Countdown failed. Retry.';
     }
   });
