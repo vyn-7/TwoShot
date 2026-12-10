@@ -106,8 +106,8 @@ startBtn.innerHTML = ICONS.camera;
 
 if (roomId) $('room-id').textContent = roomId;
 $('role-label').textContent = role === 'host'
-  ? 'You are hosting. Send the invite, set the scene, and take your seat.'
-  : 'You are the guest. The host sets the scene and starts the countdown.';
+  ? 'Host. Send the invite.'
+  : 'Guest. Host starts.';
 
 const roleBadge = $('role-badge');
 roleBadge.textContent = role === 'host' ? 'Host' : 'Guest';
@@ -272,17 +272,17 @@ function hideError() {
 retryBtn?.addEventListener('click', () => window.location.reload());
 
 if (!isSupabaseConfigured()) {
-  showError('Supabase is not configured. Fill in the VITE_SUPABASE_* values in .env and reload.');
+  showError('Not configured.');
 } else if (!/^[A-Z2-9]{4,12}$/.test(roomId)) {
-  showError('That room code does not look right. Go back to the lobby and create or join a room.');
+  showError('Bad room code. Back to lobby.');
 } else if (!passcode) {
-  showError('This booth is locked to its passcode. Open the room from the lobby so this browser can key it.');
+  showError('Locked. Open from lobby.');
 } else {
   const token = sessionStorage.getItem(
     role === 'host' ? 'photobooth:hostToken' : 'photobooth:guestToken'
   );
   if (!token) {
-    showError('This invite was opened without its room key. Go back to the lobby and create or join the booth again.');
+    showError('Missing room key. Back to lobby.');
   } else {
     // The URL's ?role= is only a claim. The create/join API minted an
     // opaque token for this browser; the server must confirm it before the
@@ -333,7 +333,7 @@ function watchRoomRow() {
     lastRoom = room;
     const minsLeft = Math.max(0, Math.round((new Date(room.expires_at) - Date.now()) / 60000));
     if (sessionMetaEl) {
-      sessionMetaEl.innerHTML = `${ICONS.clock}<span>Room closes in about ${minsLeft} min</span>`;
+      sessionMetaEl.innerHTML = `${ICONS.clock}<span>Closes in ${minsLeft} min</span>`;
     }
     onRoomUpdate?.(room);
   }
@@ -441,9 +441,9 @@ async function startSession(roomWatcher) {
   } catch (err) {
     sessionStarting = false;
     if (err.name === 'NotAllowedError') {
-      showError('Camera access was denied. Allow camera and microphone for this site, then try again.');
+      showError('Camera blocked. Allow access, then retry.');
     } else if (err.name === 'NotFoundError') {
-      showError('No camera was found on this device.');
+      showError('No camera found.');
     } else {
       showError(`Could not start the camera: ${err.message}`);
     }
@@ -462,7 +462,7 @@ async function startSession(roomWatcher) {
     signalKey = await deriveSignalKey(passcode, roomId);
   } catch (err) {
     sessionStarting = false;
-    showError('This browser could not unlock private room signaling. Try a current Chrome, Edge, Firefox or Safari.');
+    showError('Browser too old for secure signaling.');
     return;
   }
 
@@ -476,14 +476,14 @@ async function startSession(roomWatcher) {
       if (error) console.warn('Could not mark presence:', error.message);
     });
 
-  statusEl.textContent = 'Opening the booth…';
+  statusEl.textContent = 'Opening…';
   let segmenter;
   try {
     segmenter = await createSegmenter();
   } catch (err) {
     console.warn('Segmentation unavailable, showing raw camera:', err);
     segmenter = null;
-    statusEl.textContent = 'Background removal unavailable. Using the raw camera.';
+    statusEl.textContent = 'No background removal. Raw camera.';
   }
 
   hideError();
@@ -602,7 +602,7 @@ async function startSession(roomWatcher) {
     if (!hasLiveMic(localStream)) {
       micBtn.disabled = true;
       micBtn.innerHTML = `${ICONS.micOff}<span>No microphone</span>`;
-      micBtn.title = 'No microphone was found or access was denied. Your camera still works.';
+      micBtn.title = 'No mic. Camera still works.';
       micBtn.setAttribute('aria-label', 'No microphone available');
       micBtn.setAttribute('aria-pressed', 'false');
       return;
@@ -796,28 +796,28 @@ async function startSession(roomWatcher) {
       startBtn.title = bothReady ? 'Start the countdown' : 'Both sides must be ready first';
       shutterHintEl.textContent = bothReady
         ? 'Press the shutter when you are ready'
-        : 'The host starts once both are ready';
+        : 'Host starts when both ready';
       if (bothReady) {
-        readyStatusEl.textContent = 'Both ready. Press the shutter.';
+        readyStatusEl.textContent = 'Both ready.';
       } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'Guest is ready. Tap Ready to join in.';
+        readyStatusEl.textContent = 'Guest ready.';
       } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'You are ready. Waiting for the guest.';
+        readyStatusEl.textContent = 'Ready. Waiting for guest.';
       } else {
-        readyStatusEl.textContent = 'Tap Ready when you are set.';
+        readyStatusEl.textContent = 'Ready?';
       }
     } else {
       startBtn.classList.add('hidden');
       if (bothReady) {
-        readyStatusEl.textContent = 'Both ready. The host starts the countdown.';
+        readyStatusEl.textContent = 'Both ready.';
       } else if (isHostReady && !isGuestReady) {
-        readyStatusEl.textContent = 'Host is ready. Tap Ready to join in.';
+        readyStatusEl.textContent = 'Host ready.';
       } else if (isGuestReady && !isHostReady) {
-        readyStatusEl.textContent = 'You are ready. Waiting for the host.';
+        readyStatusEl.textContent = 'Ready. Waiting for host.';
       } else {
-        readyStatusEl.textContent = 'Tap Ready when you are set.';
+        readyStatusEl.textContent = 'Ready?';
       }
-      shutterHintEl.textContent = 'The host starts the countdown';
+      shutterHintEl.textContent = 'Host starts';
     }
   }
 
@@ -885,7 +885,7 @@ async function startSession(roomWatcher) {
       if (!slots[otherRole].video) slots[otherRole].video = makeVideoElement(stream);
       ensureRemoteAudio(stream);
       voice.attach(otherRole, stream);
-      statusEl.textContent = 'Linking live preview…';
+      statusEl.textContent = 'Linking…';
     },
     onDataChannel(dcm) {
       dataChannelManager = dcm;
@@ -970,19 +970,19 @@ async function startSession(roomWatcher) {
       }
 
       if (burstWaitingEl) {
-        burstWaitingEl.textContent = `Receiving the host’s frames… ${received} of ${expectedFrameCount}`;
+        burstWaitingEl.textContent = `Receiving frames… ${received} of ${expectedFrameCount}`;
         burstWaitingEl.classList.remove('hidden');
       }
     },
     onStateChange(state, detail) {
       switch (state) {
         case 'connected':
-          statusEl.textContent = 'Connected.';
+          statusEl.textContent = 'Connected';
           statusEl.classList.add('live');
           setConnection('Booth live', true);
           break;
         case 'reconnecting':
-          statusEl.textContent = 'Connection lost. Trying to recover…';
+          statusEl.textContent = 'Reconnecting…';
           statusEl.classList.remove('live');
           setConnection('Reconnecting', false);
           break;
@@ -999,13 +999,13 @@ async function startSession(roomWatcher) {
     },
     onError(err) {
       console.error('WebRTC error:', err);
-      showError('Connection error. Check your network and rejoin the room.');
+      showError('Connection failed. Rejoin the room.');
     }
   };
 
   setConnection('Keying room', false);
   statusEl.textContent = role === 'host'
-    ? 'Waiting for the guest to join…'
+    ? 'Waiting for guest…'
     : 'Connecting to the host…';
 
   if (role === 'host') {
@@ -1057,7 +1057,7 @@ async function startSession(roomWatcher) {
     } catch (err) {
       console.error('Failed to start capture:', err);
       startBtn.disabled = false;
-      readyStatusEl.textContent = 'The countdown could not start. Try again.';
+      readyStatusEl.textContent = 'Countdown failed. Retry.';
     }
   });
 
@@ -1097,7 +1097,7 @@ async function startSession(roomWatcher) {
         const countdownSeconds = countdownMs / 1000;
         const targetMs = shotTargetMs(sessionStartAtMs, shotIndex);
 
-        countdownTitle.textContent = 'Get ready';
+        countdownTitle.textContent = 'Ready';
         countdownNumber.textContent = '';
         captureBarEl.style.width = `${Math.round((shotIndex / totalShots) * 100)}%`;
         captureLabelEl.textContent = `${shotIndex + 1} / ${totalShots}`;
@@ -1111,7 +1111,7 @@ async function startSession(roomWatcher) {
             targetMs,
             (remaining) => {
               if (remaining > countdownSeconds) {
-                countdownTitle.textContent = 'Get ready';
+                countdownTitle.textContent = 'Ready';
                 countdownNumber.textContent = '';
                 return;
               }
@@ -1148,7 +1148,7 @@ async function startSession(roomWatcher) {
         flashOverlay.classList.remove('hidden');
         flashOverlay.classList.add('flash-active');
         countdownNumber.textContent = '';
-        countdownTitle.textContent = 'Hold it';
+        countdownTitle.textContent = 'Hold';
 
         shutterBusy = true;
         let blob = null;
@@ -1202,7 +1202,7 @@ async function startSession(roomWatcher) {
     const frames = capturedFrames.filter(Boolean);
     if (frames.length === 0) return;
     if (!dataChannelManager?.isOpen()) {
-      if (burstWaitingEl) burstWaitingEl.textContent = 'The live link closed before the frames could transfer. Retake to try again.';
+      if (burstWaitingEl) burstWaitingEl.textContent = 'Transfer cut. Retake.';
       return;
     }
     await dataChannelManager.sendJson({ type: 'frames-ready', count: frames.length, totalShots });
@@ -1233,10 +1233,10 @@ async function startSession(roomWatcher) {
     burstWaitingEl?.classList.toggle('hidden', !waiting);
     clearTimeout(transferTimeout);
     if (waiting) {
-      burstWaitingEl.textContent = 'Waiting for the host’s frames to arrive…';
+      burstWaitingEl.textContent = 'Receiving frames…';
       transferTimeout = setTimeout(() => {
         if (!framesReady && !selectionConfirmed) {
-          burstWaitingEl.textContent = 'Still waiting on the host. If this hangs, ask them to retake.';
+          burstWaitingEl.textContent = 'Still waiting. Ask host to retake.';
         }
       }, 20_000);
     }
@@ -1298,7 +1298,7 @@ async function startSession(roomWatcher) {
     const count = selectedIndices.length;
     if (selectionCounterEl) {
       selectionCounterEl.textContent = available > 0
-        ? `${count} of up to ${Math.min(maxPick, available)} chosen · Your strip will hold ${count || '—'} frame${count === 1 ? '' : 's'}`
+        ? `${count} picked`
         : 'Select the frames that make the strip.';
     }
     const meterFill = $('selection-meter-fill');
@@ -1523,7 +1523,7 @@ async function startSession(roomWatcher) {
     if (!afterglowModal) return;
     const frames = selectedFrameBlobs();
     if (frames.length === 0) {
-      if (afterglowNote) afterglowNote.textContent = 'Choose at least one frame first.';
+      if (afterglowNote) afterglowNote.textContent = 'Pick a frame first.';
       return;
     }
 
@@ -1531,7 +1531,7 @@ async function startSession(roomWatcher) {
     afterglowModal.classList.remove('hidden');
     afterglowPreview.innerHTML = '';
     afterglowDownloadBtn.disabled = false;
-    if (afterglowNote) afterglowNote.textContent = 'One file · works offline · nothing uploaded';
+    if (afterglowNote) afterglowNote.textContent = 'Offline file';
     document.body.style.overflow = 'hidden';
     afterglowCloseBtn?.focus();
 
@@ -1545,7 +1545,7 @@ async function startSession(roomWatcher) {
     } catch (err) {
       console.warn('Afterglow preview failed:', err);
       previewCleanup = null;
-      afterglowPreview.textContent = 'Afterglow could not be developed on this device.';
+      afterglowPreview.textContent = 'Afterglow failed here.';
       afterglowDownloadBtn.disabled = true;
     }
   }
@@ -1586,14 +1586,14 @@ async function startSession(roomWatcher) {
   });
   afterglowDownloadBtn?.addEventListener('click', async () => {
     afterglowDownloadBtn.disabled = true;
-    if (afterglowNote) afterglowNote.textContent = 'Developing the file…';
+    if (afterglowNote) afterglowNote.textContent = 'Building…';
     try {
       const html = await ensureAfterglow();
       downloadBlob(new Blob([html], { type: 'text/html' }), `two-shot-afterglow-${roomId}-${Date.now()}.html`);
-      if (afterglowNote) afterglowNote.textContent = 'Saved. Open it offline, any time.';
+      if (afterglowNote) afterglowNote.textContent = 'Saved.';
     } catch (err) {
       console.warn('Afterglow download failed:', err);
-      if (afterglowNote) afterglowNote.textContent = 'Could not develop the file. Try again.';
+      if (afterglowNote) afterglowNote.textContent = 'Build failed. Retry.';
     } finally {
       afterglowDownloadBtn.disabled = false;
     }
@@ -1602,7 +1602,7 @@ async function startSession(roomWatcher) {
   // ---- Recap -------------------------------------------------------------
   downloadRecapBtn.addEventListener('click', async () => {
     if (!isRecapSupported()) {
-      recapNoteEl.textContent = 'Video recording is not supported on this browser. The strip and Afterglow still work.';
+      recapNoteEl.textContent = 'No video here. Strip still works.';
       return;
     }
     if (capturedFrames.length === 0) return;
@@ -1625,18 +1625,18 @@ async function startSession(roomWatcher) {
       }, (pct) => {
         recapBar.style.width = `${pct}%`;
         recapProgressContainer.setAttribute('aria-valuenow', String(pct));
-        recapLabel.textContent = `Generating video… ${pct}%`;
+        recapLabel.textContent = `Video… ${pct}%`;
       });
       const recapExt = recapExtensionForMimeType(recapMime || videoBlob.type);
       downloadBlob(videoBlob, `two-shot-recap-${roomId}-${Date.now()}.${recapExt}`);
       if (staticSlots.length > 0) {
         recapNoteEl.textContent = staticSlots.length === selectedIndices.length
-          ? 'No countdown recordings were captured. This recap uses your still photos.'
-          : `Frame${staticSlots.length > 1 ? 's' : ''} ${staticSlots.map((s) => s + 1).join(', ')} had no recording, so stills were used there.`;
+          ? 'Stills only.'
+          : `Frame${staticSlots.length > 1 ? 's' : ''} ${staticSlots.map((s) => s + 1).join(', ')} still used.'`;
       }
     } catch (err) {
       console.error('Recap video generation failed:', err);
-      recapNoteEl.textContent = 'Could not make the recap on this device. The strip and Afterglow are unaffected.';
+      recapNoteEl.textContent = 'Recap failed. Strip unaffected.';
     } finally {
       downloadRecapBtn.disabled = false;
       recapProgressContainer.classList.add('hidden');
@@ -1745,7 +1745,7 @@ async function startSession(roomWatcher) {
     }
     if (!sessionActive) {
       readyBtn.disabled = slot.isClose;
-      readyBtn.title = slot.isClose ? 'Step back from the camera before readying.' : '';
+      readyBtn.title = slot.isClose ? 'Too close.' : '';
     }
   }
 

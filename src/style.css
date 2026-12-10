@@ -1,6 +1,6 @@
 /* ==========================================================================
    Two Shot — visual system
-   Darkroom, contact sheet, safelight amber. Fraunces for the voice,
+   Cyanotype: deep-sea ink, aquamarine accent. Fraunces for the voice,
    Instrument Sans for the interface, JetBrains Mono for the metadata.
    Cards, glass, and decoration-for-decoration's-sake are not part of it.
    ========================================================================== */
@@ -35,48 +35,50 @@
 }
 
 :root {
-  --paper: #0e0d0b;
-  --paper-2: #161310;
-  --paper-3: #1c1814;
-  --ink: #f2ede3;
-  --faint: #c9bfae;
-  --dim: #a79c8d;
-  --line: #2a251f;
-  --line-strong: #3d352b;
-  --accent: #d99a2b;
-  --accent-bright: #f0bc55;
-  --accent-hover: #c0861f;
-  --accent-ink: #171106;
-  --signal: #e05a3f;
-  --ok: #9fbe90;
-  --error: #e77a63;
-  --veil: rgba(9, 8, 7, 0.72);
+  /* Cyanotype / deep-sea system. Hue ~195deg base, accent at 174deg.
+     No orange, yellow, or purple anywhere in the brand. */
+  --paper: #0b1e26;
+  --paper-2: #102a33;
+  --paper-3: #163743;
+  --ink: #e8eef2;
+  --faint: #a9c0c7;
+  --dim: #8fa9b3;
+  --line: #1d3d47;
+  --line-strong: #2a4f5c;
+  --accent: #19b8a6;
+  --accent-bright: #3fd3c0;
+  --accent-hover: #128a7d;
+  --accent-ink: #07272e;
+  --signal: #ff7a5c;
+  --ok: #4fbf8f;
+  --error: #ff8a70;
+  --veil: rgba(4, 18, 24, 0.72);
   --radius: 5px;
   --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
+  --shadow: 0 28px 70px rgba(0, 10, 14, 0.5);
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --paper: #faf6ee;
-  --paper-2: #f2ecdf;
-  --paper-3: #eae2d2;
-  --ink: #211b13;
-  --faint: #5d5344;
-  --dim: #766b5a;
-  --line: #ded3bf;
-  --line-strong: #c9bca3;
-  --accent: #966104;
-  --accent-bright: #b87c0c;
-  --accent-hover: #7c5003;
-  --accent-ink: #fffaf0;
-  --signal: #b83e25;
-  --ok: #58764d;
-  --error: #a83420;
-  --veil: rgba(250, 246, 238, 0.82);
-  --shadow: 0 28px 70px rgba(64, 48, 22, 0.18);
+  --paper: #eef4f3;
+  --paper-2: #ddecea;
+  --paper-3: #cfe2de;
+  --ink: #102a33;
+  --faint: #49636d;
+  --dim: #526f79;
+  --line: #bfd6d2;
+  --line-strong: #9dbdb8;
+  --accent: #0e7c86;
+  --accent-bright: #14a3ad;
+  --accent-hover: #0a5f68;
+  --accent-ink: #ffffff;
+  --signal: #c2401f;
+  --ok: #1e7d55;
+  --error: #b3341a;
+  --veil: rgba(238, 244, 243, 0.82);
+  --shadow: 0 28px 70px rgba(16, 42, 51, 0.16);
   color-scheme: light;
 }
 
@@ -94,7 +96,7 @@ body {
   min-height: 100vh;
   background-color: var(--paper);
   background-image:
-    radial-gradient(1200px 700px at 82% -12%, rgba(217, 154, 43, 0.05), transparent 62%),
+    radial-gradient(1200px 700px at 82% -12%, rgba(25, 184, 166, 0.07), transparent 62%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.20'/%3E%3C/svg%3E");
   background-attachment: fixed;
   color: var(--ink);
@@ -262,7 +264,7 @@ iframe:focus-visible {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(217, 154, 43, 0.14);
+  box-shadow: 0 0 0 3px rgba(25, 184, 166, 0.16);
 }
 
 /* ---- Buttons ------------------------------------------------------------ */
@@ -435,7 +437,7 @@ input.code-input {
 /* One viewport, one job: explain the booth and get two people into a room.
    The archive strip is the only image; there is no sales funnel below it. */
 .landing {
-  height: 100svh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -486,14 +488,18 @@ input.code-input {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  grid-template-rows: minmax(0, 1fr);
   align-items: center;
   gap: clamp(2rem, 5vw, 5.5rem);
-  padding: clamp(1rem, 3vh, 2.4rem) 0 clamp(1rem, 4vh, 3rem);
+  padding: clamp(0.75rem, 2.5vh, 1.75rem) 0 clamp(0.75rem, 3vh, 2rem);
+  overflow: hidden;
 }
 
 .lobby-copy {
   max-width: 40rem;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .lobby h1 {
@@ -643,10 +649,10 @@ input.code-input {
 .print-frame {
   position: relative;
   flex: none;
-  width: min(100%, calc((100svh - 210px) * 1023 / 2320));
-  min-width: 190px;
+  width: min(100%, calc((100dvh - 210px) * 1023 / 2320));
+  min-width: 0;
   aspect-ratio: 1023 / 2320;
-  background: #f2ecdf;
+  background: #e9f1ef;
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.38);
   transform: rotate(-1.1deg);
   transition: transform 0.35s ease;
@@ -708,9 +714,18 @@ input.code-input {
 @media (max-width: 980px) {
   .lobby {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
     align-items: start;
-    gap: 1.2rem;
-    padding-top: 1.1rem;
+    gap: 1rem;
+    padding-top: 0.9rem;
+  }
+
+  .lobby-print {
+    min-height: 0;
+  }
+
+  .print-frame {
+    max-height: 100%;
   }
 
   .lobby-print {
@@ -848,7 +863,7 @@ input.code-input {
   }
 
   .print-frame {
-    width: min(100%, calc((100svh - 200px) * 1023 / 2320));
+    width: min(100%, calc((100dvh - 200px) * 1023 / 2320));
   }
 
   .lobby-facts {
@@ -868,7 +883,7 @@ input.code-input {
   }
 
   .print-frame {
-    width: min(100%, calc((100svh - 190px) * 1023 / 2320));
+    width: min(100%, calc((100dvh - 190px) * 1023 / 2320));
   }
 }
 
@@ -944,7 +959,7 @@ input.code-input {
 .roleline {
   color: var(--faint);
   font-size: 0.86rem;
-  margin: 0 0 1.1rem;
+  margin: 0 0 0.8rem;
   max-width: 44rem;
 }
 
@@ -961,8 +976,8 @@ input.code-input {
   gap: 0.4rem 1.6rem;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  padding: 0.7rem 0;
-  margin-bottom: 1.4rem;
+  padding: 0.55rem 0;
+  margin-bottom: 1rem;
   font-family: var(--font-mono);
   font-size: 0.64rem;
   letter-spacing: 0.1em;
@@ -1064,15 +1079,15 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 .canvas-frame::before {
   top: 13px;
   left: 13px;
-  border-top: 1px solid rgba(242, 237, 227, 0.7);
-  border-left: 1px solid rgba(242, 237, 227, 0.7);
+  border-top: 1px solid rgba(232, 238, 242, 0.7);
+  border-left: 1px solid rgba(232, 238, 242, 0.7);
 }
 
 .canvas-frame::after {
   right: 13px;
   bottom: 13px;
-  border-right: 1px solid rgba(242, 237, 227, 0.7);
-  border-bottom: 1px solid rgba(242, 237, 227, 0.7);
+  border-right: 1px solid rgba(232, 238, 242, 0.7);
+  border-bottom: 1px solid rgba(232, 238, 242, 0.7);
 }
 
 .stage-canvas {
@@ -1414,7 +1429,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  box-shadow: 0 0 0 5px rgba(217, 154, 43, 0.12), 0 8px 24px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 0 0 5px rgba(25, 184, 166, 0.14), 0 8px 24px rgba(0, 10, 14, 0.35);
 }
 
 .shutter:not(:disabled)::before {
@@ -1938,7 +1953,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   font-family: var(--font-mono);
   font-size: 0.58rem;
   letter-spacing: 0.08em;
-  color: rgba(242, 237, 227, 0.72);
+  color: rgba(232, 238, 242, 0.75);
 }
 
 .review-bar {
@@ -2146,7 +2161,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   min-height: 320px;
   overflow: auto;
   background:
-    radial-gradient(900px 520px at 50% -10%, rgba(224, 161, 58, 0.08), transparent 65%),
+    radial-gradient(900px 520px at 50% -10%, rgba(25, 184, 166, 0.08), transparent 65%),
     #0b0a08;
   position: relative;
   cursor: none;
@@ -2228,8 +2243,8 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   pointer-events: none;
   background: radial-gradient(
     circle,
-    rgba(255, 207, 128, 0.34) 0%,
-    rgba(224, 161, 58, 0.14) 34%,
+    rgba(140, 230, 220, 0.34) 0%,
+    rgba(25, 184, 166, 0.14) 34%,
     transparent 68%
   );
   mix-blend-mode: screen;

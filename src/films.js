@@ -19,8 +19,8 @@ export const FILMS = [
     leak: null
   },
   {
-    id: 'amber',
-    label: 'Amber',
+    id: 'lagoon',
+    label: 'Lagoon',
     filter: 'brightness(1.04) contrast(0.96) saturate(1.08) sepia(0.12)',
     tint: 'rgba(255, 188, 110, 0.05)',
     grain: 0.055,
@@ -107,7 +107,8 @@ const FILM_BY_ID = new Map(FILMS.map((film) => [film.id, film]));
 // closest film so two tabs opened across a deploy still converge.
 const ALIASES = {
   none: 'natural',
-  gold: 'amber',
+  gold: 'lagoon',
+  amber: 'lagoon',
   moon: 'moonlight'
 };
 

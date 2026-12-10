@@ -111,7 +111,7 @@ async function postJson(url, body) {
 // ---- Passcode suggestion -------------------------------------------------
 // Memorable, easy to say out loud, hard to confuse with another word. The
 // room passcode is a shared secret, not a password manager entry.
-const ADJECTIVES = ['amber', 'velvet', 'quiet', 'sunny', 'paper', 'silver', 'little', 'warm', 'soft', 'brave', 'mellow', 'rosy'];
+const ADJECTIVES = ['river', 'stone', 'cedar', 'harbor', 'quartz', 'willow', 'cobalt', 'basalt', 'lagoon', 'marble'];
 const NOUNS = ['otter', 'camera', 'peach', 'window', 'comet', 'meadow', 'signal', 'marble', 'finch', 'harbor', 'pocket', 'lantern'];
 
 document.getElementById('suggest-passcode')?.addEventListener('click', () => {

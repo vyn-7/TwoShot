@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Two Shot is a shared photobooth for two people. Open a room, send the code, and pose through one synchronized countdown. Private, free, nothing stored." />
+  <meta name="description" content="Two Shot: a private online photobooth for two. Nothing stored." />
   <meta name="robots" content="index, follow" />
   <title>Two Shot · A photobooth for two</title>
   <link rel="canonical" href="https://two-shot-photobooth.vercel.app/" />
@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/src/style.css" />
   <script src="/theme-boot.js"></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"A free, private online photobooth for two people. Open a room, send the code, and pose through one synchronized countdown. One strip, both of you. No accounts, nothing uploaded."}
+  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot — Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"A private online photobooth for two. Nothing stored."}
   </script>
 </head>
 <body class="landing">
@@ -47,7 +47,7 @@
     <section class="lobby-copy" aria-labelledby="lobby-title">
       <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>A photobooth for two</p>
       <h1 id="lobby-title">Two of you.<br /><em>One frame.</em></h1>
-      <p class="lede">Open a room, send the code, and pose through one synchronized countdown. One strip, both of you. Nothing uploaded.</p>
+      <p class="lede">Two cameras. One countdown. One strip.</p>
 
       <div id="enter" class="entry" aria-label="Open or join a booth">
         <div class="tabs" role="tablist" aria-label="Open or join">
@@ -56,20 +56,18 @@
         </div>
 
         <div id="host-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-host">
-          <p class="entry-note">Choose a passcode you can share with your guest.</p>
           <form id="create-form" class="entry-form">
             <label for="create-passcode">Passcode</label>
             <div class="input-row">
-              <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. amber-otter-42" required />
+              <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. river-stone-7" required />
               <button id="suggest-passcode" class="btn btn-small" type="button">Suggest</button>
             </div>
             <button type="submit" id="create-btn" class="btn btn-primary btn-block">Open the booth</button>
-            <p class="form-note">The room lives for two hours, then disappears.</p>
+            <p class="form-note">2-hour room. Then gone.</p>
           </form>
         </div>
 
         <div id="join-panel" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-join">
-          <p class="entry-note">Your host sends a six-character room code and the passcode.</p>
           <form id="join-form" class="entry-form">
             <div class="field-pair">
               <div>
@@ -82,18 +80,14 @@
               </div>
             </div>
             <button type="submit" id="join-btn" class="btn btn-primary btn-block">Enter the booth</button>
-            <p class="form-note">No account. No app. Just the two of you.</p>
+            <p class="form-note">No account needed.</p>
           </form>
         </div>
 
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </div>
 
-      <ul class="lobby-facts" aria-label="At a glance">
-        <li>Both cameras, one stage</li>
-        <li>Photos stay in the browser</li>
-        <li>Room expires in 2 h</li>
-      </ul>
+
     </section>
 
     <figure class="lobby-print">
@@ -101,9 +95,7 @@
         <img src="/photos/two-shot-strip.webp" width="1100" height="2494" alt="A two-frame photobooth strip of two friends posing with a vintage camera and phone." fetchpriority="high" />
       </div>
       <figcaption class="print-caption">
-        <span class="print-index">Reference / 01</span>
-        <p>Two friends, one strip. The booth has always been built for two.</p>
-        <a class="print-credit" href="https://www.pexels.com/photo/woman-in-pink-shirt-holding-black-camera-4858867/" rel="noreferrer">Cottonbro Studio · Pexels</a>
+        <a class="print-credit" href="https://www.pexels.com/photo/woman-in-pink-shirt-holding-black-camera-4858867/" rel="noreferrer">Photo: Cottonbro · Pexels</a>
       </figcaption>
     </figure>
   </main>

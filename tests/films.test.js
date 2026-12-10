@@ -45,7 +45,8 @@ test('unknown ids fall back to Natural', () => {
 
 test('old look ids map onto the nearest film', () => {
   assert.equal(getFilmById('none').id, 'natural');
-  assert.equal(getFilmById('gold').id, 'amber');
+  assert.equal(getFilmById('gold').id, 'lagoon');
+  assert.equal(getFilmById('amber').id, 'lagoon');
   assert.equal(getFilmById('moon').id, 'moonlight');
   // Names that survived the rename still resolve directly.
   assert.equal(getFilmById('chrome').id, 'chrome');

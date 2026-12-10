@@ -125,8 +125,8 @@ export function renderAfterglowHtml({
     --faint: #b7a997;
     --dim: #7d7061;
     --line: #2c241c;
-    --amber: #e0a13a;
-    --amber-soft: rgba(224, 161, 58, 0.22);
+    --glow: #19b8a6;
+    --glow-soft: rgba(25, 184, 166, 0.22);
     color-scheme: dark;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -134,7 +134,7 @@ export function renderAfterglowHtml({
   body {
     min-height: 100vh;
     background:
-      radial-gradient(900px 520px at 50% -10%, rgba(224, 161, 58, 0.10), transparent 65%),
+      radial-gradient(900px 520px at 50% -10%, rgba(25, 184, 166, 0.10), transparent 65%),
       var(--paper);
     color: var(--ink);
     font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -162,7 +162,7 @@ export function renderAfterglowHtml({
     margin: -90px 0 0 -90px;
     border-radius: 50%;
     pointer-events: none;
-    background: radial-gradient(circle, rgba(255, 207, 128, 0.34) 0%, rgba(224, 161, 58, 0.14) 34%, transparent 68%);
+    background: radial-gradient(circle, rgba(140, 230, 220, 0.34) 0%, rgba(25, 184, 166, 0.14) 34%, transparent 68%);
     mix-blend-mode: screen;
     opacity: 0;
     transition: opacity 0.2s;
@@ -189,7 +189,7 @@ export function renderAfterglowHtml({
     text-transform: uppercase;
     color: var(--dim);
   }
-  .meta b { color: var(--amber); font-weight: 400; }
+  .meta b { color: var(--glow); font-weight: 400; }
   .title { padding: 2.6rem 0 0.4rem; }
   .title h1 {
     font-family: Georgia, "Times New Roman", serif;
@@ -211,7 +211,7 @@ export function renderAfterglowHtml({
     font-size: 0.62rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--amber);
+    color: var(--glow);
   }
   .sheet {
     margin-top: 2rem;
@@ -244,7 +244,7 @@ export function renderAfterglowHtml({
     background: linear-gradient(transparent, rgba(5, 4, 3, 0.72));
     pointer-events: none;
   }
-  .print-mark { color: var(--amber); }
+  .print-mark { color: var(--glow); }
   .colophon {
     display: flex;
     flex-wrap: wrap;
@@ -298,7 +298,7 @@ export function renderAfterglowHtml({
         <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" style="color:#f2eadc">
           <rect x="2.75" y="4.75" width="16.5" height="22.5" rx="2.5" fill="currentColor"/>
           <rect x="12.75" y="4.75" width="16.5" height="22.5" rx="2.5" stroke="currentColor" stroke-width="2"/>
-          <circle cx="21" cy="16" r="3.6" fill="#e0a13a"/>
+          <circle cx="21" cy="16" r="3.6" fill="#19b8a6"/>
         </svg>
         Two Shot
       </span>
@@ -364,7 +364,7 @@ export function renderAfterglowHtml({
       ctx.fillStyle = 'rgba(28, 16, 6, 0.42)';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       var g = ctx.createRadialGradient(canvas.width * 0.5, canvas.height * 0.42, 20, canvas.width * 0.5, canvas.height * 0.5, canvas.width * 0.8);
-      g.addColorStop(0, 'rgba(224, 161, 58, 0.08)');
+      g.addColorStop(0, 'rgba(25, 184, 166, 0.08)');
       g.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, canvas.width, canvas.height);

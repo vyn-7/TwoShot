@@ -38,20 +38,20 @@
   <main class="page room">
     <ol class="steps" aria-label="Session progress">
       <li data-step="setup">
-        <span class="step-num">01</span>
-        <span class="step-body"><strong>Set the scene</strong></span>
+        <span class="step-num">1</span>
+        <span class="step-body"><strong>Scene</strong></span>
       </li>
       <li data-step="capture">
-        <span class="step-num">02</span>
-        <span class="step-body"><strong>Sit for the strip</strong></span>
+        <span class="step-num">2</span>
+        <span class="step-body"><strong>Shoot</strong></span>
       </li>
       <li data-step="review">
-        <span class="step-num">03</span>
-        <span class="step-body"><strong>Choose the keepers</strong></span>
+        <span class="step-num">3</span>
+        <span class="step-body"><strong>Pick</strong></span>
       </li>
       <li data-step="export">
-        <span class="step-num">04</span>
-        <span class="step-body"><strong>Develop &amp; keep</strong></span>
+        <span class="step-num">4</span>
+        <span class="step-body"><strong>Keep</strong></span>
       </li>
     </ol>
 
@@ -68,7 +68,7 @@
     <div class="room-shell">
       <section id="stage-area" class="hidden stage" aria-label="Shared stage">
         <p id="proximity-warning" class="proximity hidden" role="alert">
-          You are very close to the camera. Step back a little so both faces stay in frame.
+          Too close. Step back.
         </p>
 
         <div class="canvas-frame">
@@ -92,12 +92,12 @@
 
           <div class="dock-center">
             <button id="start-btn" class="shutter hidden" type="button" aria-label="Start countdown" disabled></button>
-            <span id="shutter-hint" class="dock-hint">The host starts the countdown</span>
+            <span id="shutter-hint" class="dock-hint">Host starts</span>
           </div>
 
           <div class="dock-right">
             <div class="ready-panel">
-              <p id="ready-status" class="ready-status" role="status">Tap Ready when you are set.</p>
+              <p id="ready-status" class="ready-status" role="status">Ready?</p>
               <button id="ready-btn" class="btn btn-primary" type="button">Ready</button>
             </div>
             <div class="mic-row">
@@ -118,8 +118,7 @@
       <aside id="scene-drawer" class="scene-drawer" aria-label="Scene settings" aria-hidden="true">
         <div class="drawer-head">
           <div>
-            <p class="drawer-kicker">Shared setup</p>
-            <h2>Set the scene</h2>
+            <h2>Scene</h2>
           </div>
           <button id="scene-close" class="icon-btn" type="button" aria-label="Close scene settings">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -135,17 +134,17 @@
         <div class="drawer-body">
           <section id="scene-panel-backdrop" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-backdrop" data-scene-panel="backdrop">
             <div id="bg-picker" class="bg-grid" role="group" aria-label="Backdrop"></div>
-            <p class="scene-note">The same painted room behind both of you. Changes sync to the booth.</p>
+            
           </section>
 
           <section id="scene-panel-frame" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-frame" data-scene-panel="frame" hidden>
             <div id="layout-picker" class="layout-grid" role="group" aria-label="Strip layout"></div>
-            <p class="scene-note">Shape of the strip and how many frames each round takes.</p>
+            
           </section>
 
           <section id="scene-panel-film" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-film" data-scene-panel="film" hidden>
             <div id="film-picker" class="film-grid" role="group" aria-label="Film treatment"></div>
-            <p class="scene-note">Grain and colour sit on you, not the backdrop. Only your side changes.</p>
+            
           </section>
         </div>
       </aside>
@@ -158,8 +157,7 @@
       <div id="selection-phase">
         <div class="review-head">
           <div>
-            <p class="kicker">Contact sheet</p>
-            <h2>Pick the keepers.</h2>
+            <h2>Pick.</h2>
             <p id="selection-counter" class="sub"></p>
           </div>
           <div class="review-tools">
@@ -167,21 +165,19 @@
           </div>
         </div>
 
-        <p id="burst-waiting" class="sub hidden">Waiting for the host’s frames to arrive…</p>
+        <p id="burst-waiting" class="sub hidden">Receiving frames…</p>
         <div class="meter" aria-hidden="true"><span id="selection-meter-fill" class="meter-fill"></span></div>
         <div id="burst-grid" class="burst-grid"></div>
 
         <div class="review-bar">
-          <span class="review-count">Selected in the order you tap them.</span>
-          <button id="confirm-selection-btn" class="btn btn-primary" type="button">Develop the strip</button>
+          <span class="review-count">Tap order = strip order</span>
+          <button id="confirm-selection-btn" class="btn btn-primary" type="button">Make strip</button>
         </div>
       </div>
 
       <div id="strip-customization" class="hidden">
         <div class="finish-head">
-          <p class="kicker">Darkroom</p>
-          <h2>Your strip.</h2>
-          <p class="sub">Choose a paper, write a line, then take it home.</p>
+          <h2>Strip.</h2>
         </div>
 
         <div class="finish-grid">
@@ -237,7 +233,7 @@
         <div class="modal-head">
           <div>
             <h2 id="afterglow-title">Afterglow</h2>
-            <p>Move a light across the sheet. The frames develop where you linger.</p>
+            <p>Move to develop.</p>
           </div>
           <button id="afterglow-close" class="icon-btn" type="button" aria-label="Close Afterglow preview">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -245,7 +241,7 @@
         </div>
         <div id="afterglow-preview" class="afterglow-preview" aria-live="polite"></div>
         <div class="modal-actions">
-          <span id="afterglow-note" class="modal-note">One file · works offline · nothing uploaded</span>
+          <span id="afterglow-note" class="modal-note">Offline file</span>
           <button id="afterglow-download" class="btn btn-primary" type="button">Download .html</button>
         </div>
       </div>
