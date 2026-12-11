@@ -448,6 +448,51 @@ const SHOT_COUNTDOWN_MS = 4000;
 const FLASH_HOLD_MS = 900;
 let sessionStarting = false;
 
+// Segmentation watchdog. WebGL context loss (tab switch, GPU reset, popup
+// stall) silently kills MediaPipe GPU inference: segmentForVideo stops
+// calling back and the last mask freezes. This MUST stay declared before
+// startSession runs: arming it inside the try block while the lets below
+// were still in TDZ threw ReferenceError and killed background removal.
+let segBusy = false;
+let segClock = 1;
+let shutterBusy = false;
+let segWatchdogTimer = null;
+let segStuckSince = 0;
+let segRecoveries = 0;
+let segState = null; // { slots, isPreviewActive(), getSegmenter(), setSegmenter() }
+
+function armSegWatchdog() {
+  if (segWatchdogTimer || !segState) return;
+  segWatchdogTimer = setInterval(() => {
+    if (!segState.isPreviewActive() || !segState.getSegmenter() || document.hidden) {
+      segStuckSince = 0;
+      return;
+    }
+    const now = performance.now();
+    const live = [segState.slots.host, segState.slots.guest].filter(
+      (sl) => sl.video && sl.video.readyState >= 2
+    );
+    const stale = live.some((sl) => now - (sl.lastSegAt || 0) > 3000);
+    if (!stale) { segStuckSince = 0; return; }
+    if (!segStuckSince) { segStuckSince = now; return; }
+    if (now - segStuckSince < 2000) return;
+    segStuckSince = 0;
+    if (segRecoveries >= 3) {
+      console.warn('Segmentation watchdog: giving up after recoveries.');
+      return;
+    }
+    segRecoveries += 1;
+    console.warn('Segmentation watchdog: rebuilding segmenter after stall.');
+    segBusy = false;
+    const old = segState.getSegmenter();
+    segState.setSegmenter(null);
+    try { old?.close?.(); } catch {}
+    createSegmenter()
+      .then((fresh) => { if (segState.isPreviewActive()) segState.setSegmenter(fresh); })
+      .catch((err) => console.warn('Segmenter rebuild failed:', err?.message));
+  }, 1000);
+}
+
 async function startSession(roomWatcher) {
   if (sessionStarting) return;
   sessionStarting = true;
@@ -497,7 +542,6 @@ async function startSession(roomWatcher) {
   let segmenter;
   try {
     segmenter = await createSegmenter();
-    armSegWatchdog();
   } catch (err) {
     console.warn('Segmentation unavailable, showing raw camera:', err);
     segmenter = null;
@@ -531,6 +575,13 @@ async function startSession(roomWatcher) {
     host: { key: 'host', video: null, lastMask: null, lastSegAt: 0, isClose: false },
     guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0, isClose: false }
   };
+  segState = {
+    slots,
+    isPreviewActive: () => previewActive,
+    getSegmenter: () => segmenter,
+    setSegmenter: (v) => { segmenter = v; }
+  };
+  if (segmenter) armSegWatchdog();
   slots[role].video = makeVideoElement(localStream);
   voice.resume();
   voice.attach(role, localStream);
@@ -1817,40 +1868,6 @@ async function startSession(roomWatcher) {
   $('review-stage-btn')?.addEventListener('click', requestRetake);
 
   // ---- Vision & render loop ---------------------------------------------
-  let segBusy = false;
-  let segClock = 1;
-  let shutterBusy = false;
-  let segWatchdogTimer = null;
-  let segStuckSince = 0;
-  let segRecoveries = 0;
-
-  // WebGL context loss (tab switch, GPU reset, popup stall) silently kills
-  // MediaPipe GPU inference: segmentForVideo stops calling back and the
-  // last mask freezes (often an empty one, so no person shows). Watch for
-  // staleness and rebuild the segmenter instead of staying broken.
-  function armSegWatchdog() {
-    if (segWatchdogTimer) return;
-    segWatchdogTimer = setInterval(() => {
-      if (!previewActive || !segmenter || document.hidden) { segStuckSince = 0; return; }
-      const now = performance.now();
-      const live = [slots.host, slots.guest].filter((sl) => sl.video && sl.video.readyState >= 2);
-      const stale = live.some((sl) => now - (sl.lastSegAt || 0) > 3000);
-      if (!stale) { segStuckSince = 0; return; }
-      if (!segStuckSince) { segStuckSince = now; return; }
-      if (now - segStuckSince < 2000) return;
-      segStuckSince = 0;
-      if (segRecoveries >= 3) { console.warn('Segmentation watchdog: giving up after recoveries.'); return; }
-      segRecoveries += 1;
-      console.warn('Segmentation watchdog: rebuilding segmenter after stall.');
-      segBusy = false;
-      const old = segmenter;
-      segmenter = null;
-      try { old?.close?.(); } catch {}
-      createSegmenter()
-        .then((fresh) => { if (previewActive) segmenter = fresh; })
-        .catch((err) => console.warn('Segmenter rebuild failed:', err?.message));
-    }, 1000);
-  }
 
   const segCanvas = document.createElement('canvas');
   segCanvas.width = isLowEnd ? 256 : 384;
