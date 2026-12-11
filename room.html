@@ -38,14 +38,35 @@
     <p class="roleline" id="role-label"></p>
 
     <div id="boot-screen" class="boot-screen" aria-busy="true" aria-label="Loading room">
-      <div class="skeleton boot-stage" aria-hidden="true"></div>
-      <div class="boot-row" aria-hidden="true">
-        <span class="skeleton boot-pill"></span>
-        <span class="skeleton boot-pill boot-pill-wide"></span>
-        <span class="skeleton boot-pill"></span>
+      <div class="boot-shell">
+        <div class="boot-stage-wrap">
+          <div class="skeleton boot-stage" aria-hidden="true"></div>
+          <div class="boot-dock" aria-hidden="true">
+            <div class="boot-dock-left">
+              <span class="skeleton boot-avatar"></span>
+              <span class="skeleton boot-avatar"></span>
+              <span class="skeleton boot-timer"></span>
+              <span class="skeleton boot-scene-btn"></span>
+            </div>
+            <div class="boot-dock-center">
+              <span class="skeleton boot-shutter"></span>
+            </div>
+            <div class="boot-dock-right">
+              <span class="skeleton boot-ready-btn"></span>
+              <span class="skeleton boot-mic-btn"></span>
+            </div>
+          </div>
+        </div>
+        <div class="boot-scene" aria-hidden="true">
+          <span class="skeleton boot-scene-head"></span>
+          <span class="skeleton boot-scene-tabs"></span>
+          <span class="skeleton boot-scene-grid"></span>
+        </div>
       </div>
-      <span class="boot-spinner" aria-hidden="true"></span>
-      <p class="boot-text">Starting camera…</p>
+      <div class="boot-status">
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <p class="boot-text">Starting camera…</p>
+      </div>
     </div>
 
     <div id="error-box" class="errorbox hidden" role="alert">

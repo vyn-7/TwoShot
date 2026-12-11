@@ -2724,44 +2724,124 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 }
 
 /* ---- Boot / camera-permission loading -------------------------------------
-   Covers authorize + getUserMedia + segmenter setup. Mirrors the real
-   stage/dock layout so the swap to live preview does not jump. */
-.boot-screen {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 1rem;
+   Mirrors the live layout exactly (stage + dock + scene panel) so the
+   swap to the real preview does not jump. Desktop shows the scene
+   skeleton in the right column, matching .room-shell (>=1100px). */
+.boot-screen[aria-busy='true'] {
+  display: block;
+}
+
+.boot-shell {
+  width: 100%;
+}
+
+.boot-stage-wrap {
+  min-width: 0;
 }
 
 .boot-stage {
-  width: min(100%, calc((100dvh - 340px) * 16 / 9));
+  width: 100%;
   aspect-ratio: 16 / 9;
-  align-self: center;
 }
 
-.boot-row {
-  display: flex;
-  gap: 0.75rem;
+.boot-dock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  width: min(100%, calc((100dvh - 340px) * 16 / 9));
-  align-self: center;
+  gap: 1.4rem;
+  padding: 1rem 0.2rem 0;
 }
 
-.boot-pill {
+.boot-dock-left,
+.boot-dock-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem 1.2rem;
+  min-width: 0;
+}
+
+.boot-dock-right {
+  justify-content: flex-end;
+}
+
+.boot-dock-center {
+  display: flex;
+  justify-content: center;
+}
+
+.boot-avatar {
+  width: 44px;
   height: 44px;
-  width: 110px;
+  border-radius: 50%;
+}
+
+.boot-timer {
+  width: 96px;
+  height: 10px;
   border-radius: 999px;
 }
 
-.boot-pill-wide {
-  width: 180px;
+.boot-scene-btn {
+  width: 104px;
+  height: 40px;
+  border-radius: 999px;
+}
+
+.boot-shutter {
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+}
+
+.boot-ready-btn {
+  width: 104px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+.boot-mic-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+.boot-scene {
+  display: none;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.boot-scene-head {
+  height: 28px;
+  width: 55%;
+  border-radius: 12px;
+}
+
+.boot-scene-tabs {
+  height: 40px;
+  width: 100%;
+  border-radius: 12px;
+}
+
+.boot-scene-grid {
+  height: 180px;
+  width: 100%;
+  border-radius: 16px;
+}
+
+.boot-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
 }
 
 .boot-spinner {
-  width: 28px;
-  height: 28px;
-  margin: 0.25rem auto 0;
+  width: 24px;
+  height: 24px;
+  flex: none;
   border-radius: 50%;
   border: 3px solid var(--line-strong);
   border-top-color: var(--ink);
@@ -2774,9 +2854,60 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 
 .boot-text {
   margin: 0;
-  text-align: center;
   color: var(--faint);
   font-size: 0.9rem;
+}
+
+@media (min-width: 1100px) {
+  .boot-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 350px;
+    gap: clamp(1.2rem, 2vw, 2rem);
+    align-items: start;
+  }
+
+  .boot-scene {
+    display: flex;
+  }
+
+  .boot-stage {
+    width: min(100%, calc((100dvh - 340px) * 16 / 9));
+    margin-inline: auto;
+  }
+
+  .boot-dock {
+    width: min(100%, calc((100dvh - 340px) * 16 / 9));
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .boot-dock {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    row-gap: 1rem;
+  }
+
+  .boot-dock-left { grid-area: left; }
+  .boot-dock-right { grid-area: right; }
+  .boot-dock-center { grid-area: center; }
+}
+
+@media (max-width: 640px) {
+  .boot-dock {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'center'
+      'left'
+      'right';
+  }
+
+  .boot-shutter {
+    width: 66px;
+    height: 66px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
