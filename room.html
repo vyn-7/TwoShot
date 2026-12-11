@@ -37,6 +37,17 @@
 
     <p class="roleline" id="role-label"></p>
 
+    <div id="boot-screen" class="boot-screen" aria-busy="true" aria-label="Loading room">
+      <div class="skeleton boot-stage" aria-hidden="true"></div>
+      <div class="boot-row" aria-hidden="true">
+        <span class="skeleton boot-pill"></span>
+        <span class="skeleton boot-pill boot-pill-wide"></span>
+        <span class="skeleton boot-pill"></span>
+      </div>
+      <span class="boot-spinner" aria-hidden="true"></span>
+      <p class="boot-text">Starting camera…</p>
+    </div>
+
     <div id="error-box" class="errorbox hidden" role="alert">
       <p id="error-message"></p>
       <div class="btnrow">

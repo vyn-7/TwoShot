@@ -50,6 +50,7 @@ const participantsEl = $('participants');
 const sessionTimerEl = $('session-timer');
 const sessionTimerText = $('session-timer-text');
 const sessionTimerFill = $('session-timer-fill');
+const bootScreen = $('boot-screen');
 const errorBox = $('error-box');
 const errorMessageEl = $('error-message');
 const retryBtn = $('retry-btn');
@@ -260,6 +261,7 @@ function setConnection(label, live = false) {
 
 // ---- Error surface -------------------------------------------------------
 function showError(message) {
+  bootScreen?.classList.add('hidden');
   stageArea?.removeAttribute('aria-busy');
   errorBox?.classList.remove('hidden');
   stageArea?.classList.add('hidden');
@@ -497,6 +499,7 @@ async function startSession(roomWatcher) {
   }
 
   hideError();
+  bootScreen?.classList.add('hidden');
   sessionStarting = false;
   roomShellEl?.classList.remove('hidden');
   stageArea.classList.remove('hidden');
