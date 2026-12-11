@@ -114,9 +114,6 @@ const afterglowDownloadBtn = $('afterglow-download');
 startBtn.innerHTML = ICONS.camera;
 
 if (roomId) $('room-id').textContent = roomId;
-$('role-label').textContent = role === 'host'
-  ? 'You are the host. Share the invite link below.'
-  : 'You are the guest. Wait for the host to start.';
 
 const roleBadge = $('role-badge');
 if (roleBadge) {
@@ -147,6 +144,42 @@ function inviteText() {
   if (!passcode) return `Join my Two Shot room: ${url}`;
   return `Join my Two Shot room:\n${url}\nPasscode: ${passcode}`;
 }
+
+// One-time invite dialog for the host. Shown on first room entry only
+// (sessionStorage flag survives refresh within the tab; new tab = new
+// entry). Guest never sees it. Sized by CSS in vw/dvh units.
+const inviteDialog = $('invite-dialog');
+const inviteDialogClose = $('invite-dialog-close');
+const inviteDialogCopy = $('invite-dialog-copy');
+let inviteDialogShownFor = null;
+
+function maybeShowInviteDialog() {
+  if (role !== 'host' || !inviteDialog) return;
+  const key = `photobooth:invite-shown:${roomId}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch { /* private mode: show once per load */ }
+  inviteDialogShownFor = roomId;
+  inviteDialog.classList.remove('hidden');
+  inviteDialogClose?.focus();
+}
+
+function hideInviteDialog() {
+  inviteDialog?.classList.add('hidden');
+}
+
+inviteDialogClose?.addEventListener('click', hideInviteDialog);
+inviteDialogCopy?.addEventListener('click', async () => {
+  await copyInvite();
+  hideInviteDialog();
+});
+inviteDialog?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideInviteDialog();
+});
+inviteDialog?.addEventListener('click', (e) => {
+  if (e.target === inviteDialog) hideInviteDialog();
+});
 
 async function copyInvite() {
   const text = inviteText();
@@ -1064,6 +1097,7 @@ async function startSession(roomWatcher) {
         if (STRIP_THEMES.some((t) => t.id === msg.themeId)) {
           currentThemeId = msg.themeId;
           updateThemeActive();
+          syncStripEditorHint();
           if (selectionConfirmed) scheduleStripPreview();
         }
       } else if (msg.type === 'caption') {
@@ -1075,6 +1109,7 @@ async function startSession(roomWatcher) {
         if (STRIP_ORIENTATIONS.some((o) => o.id === msg.orientationId)) {
           currentOrientationId = msg.orientationId;
           renderOrientationPicker();
+          syncStripEditorHint();
           if (selectionConfirmed) scheduleStripPreview();
         }
       } else if (msg.type === 'frames-ready') {
@@ -1526,6 +1561,14 @@ async function startSession(roomWatcher) {
     updateBurstSelection();
   });
 
+  const stripEditorHint = $('strip-editor-hint');
+  function syncStripEditorHint() {
+    if (!stripEditorHint) return;
+    const theme = STRIP_THEMES.find((t) => t.id === currentThemeId);
+    const orient = STRIP_ORIENTATIONS.find((o) => o.id === currentOrientationId);
+    stripEditorHint.textContent = `${theme?.label || 'Classic'} · ${orient?.label || 'Vertical'}`;
+  }
+
   function renderThemePicker() {
     stripThemePickerEl.innerHTML = '';
     for (const theme of STRIP_THEMES) {
@@ -1546,6 +1589,7 @@ async function startSession(roomWatcher) {
         currentThemeId = theme.id;
         dataChannelManager?.sendJson({ type: 'theme', themeId: currentThemeId });
         updateThemeActive();
+        syncStripEditorHint();
         scheduleStripPreview();
       });
       stripThemePickerEl.appendChild(tile);
@@ -1572,6 +1616,7 @@ async function startSession(roomWatcher) {
         currentOrientationId = orientation.id;
         dataChannelManager?.sendJson({ type: 'orientation', orientationId: currentOrientationId });
         renderOrientationPicker();
+        syncStripEditorHint();
         scheduleStripPreview();
       });
       stripOrientationPickerEl.appendChild(btn);

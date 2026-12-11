@@ -35,7 +35,6 @@
 
   <main class="page room">
 
-    <p class="roleline" id="role-label"></p>
 
     <div id="boot-screen" class="boot-screen" aria-busy="true" aria-label="Loading room">
       <div class="boot-shell">
@@ -212,21 +211,25 @@
       </div>
 
       <div id="strip-customization" class="hidden">
-        <div class="finish-head">
-          <h2>Download</h2>
-        </div>
-
         <div class="finish-grid">
           <div class="strip-preview-panel">
             <canvas id="strip-canvas" class="strip-canvas" aria-label="Photo strip preview"></canvas>
           </div>
 
           <div class="finish-controls">
-            <h3 class="grouplabel">Paper</h3>
-            <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Strip theme"></div>
+            <details id="strip-editor" class="strip-editor">
+              <summary class="strip-editor-summary">
+                <span>Paper &amp; shape</span>
+                <span class="strip-editor-hint" id="strip-editor-hint">Classic · Vertical</span>
+              </summary>
+              <div class="strip-editor-body">
+                <h3 class="grouplabel">Paper</h3>
+                <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Strip theme"></div>
 
-            <h3 class="grouplabel" id="orientation-label">Shape</h3>
-            <div id="strip-orientation-picker" class="choices" role="group" aria-labelledby="orientation-label"></div>
+                <h3 class="grouplabel" id="orientation-label">Shape</h3>
+                <div id="strip-orientation-picker" class="choices" role="group" aria-labelledby="orientation-label"></div>
+              </div>
+            </details>
 
             <div class="caption-field">
               <label for="strip-caption-input">Caption</label>
@@ -287,5 +290,18 @@
   </main>
 
   <script type="module" src="/src/room.js"></script>
+
+    <!-- Invite coach: one-time centered dialog for the host, sized to viewport. -->
+    <div id="invite-dialog" class="invite-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="invite-dialog-title" aria-describedby="invite-dialog-text">
+      <div class="invite-dialog-card">
+        <h2 id="invite-dialog-title">Invite your partner</h2>
+        <p id="invite-dialog-text">Send them the invite link. The room closes in 2 hours.</p>
+        <div class="invite-dialog-actions">
+          <button id="invite-dialog-copy" type="button" class="btn btn-primary">Copy invite link</button>
+          <button id="invite-dialog-close" type="button" class="btn btn-ghost">Not now</button>
+        </div>
+      </div>
+    </div>
+
 </body>
 </html>

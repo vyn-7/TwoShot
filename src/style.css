@@ -964,18 +964,6 @@ html, body.landing {
   background: var(--accent);
 }
 
-.roleline {
-  color: var(--faint);
-  font-size: 0.86rem;
-  margin: 0 0 0.8rem;
-  max-width: 44rem;
-}
-
-.roleline strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
 /* ---- Progress rail ------------------------------------------------------ */
 .steps {
   list-style: none;
@@ -2059,7 +2047,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   gap: 1rem;
   margin-top: 1.2rem;
   padding: 0.85rem 0 calc(0.85rem + env(safe-area-inset-bottom, 0px));
-  background: var(--paper);
+  background: var(--bg);
   border-top: 1px solid var(--line);
 }
 
@@ -3130,5 +3118,149 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
     width: 100%;
     height: auto;
     max-height: 100%;
+  }
+}
+
+/* ---- Invite dialog (one-time, host) --------------------------------------
+   Centered modal sized in viewport units so it fits phone and desktop:
+   width min(92vw, 26rem), never taller than 90dvh. */
+.invite-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--veil);
+}
+
+.invite-dialog.hidden {
+  display: none;
+}
+
+.invite-dialog-card {
+  width: min(92vw, 26rem);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: clamp(1.2rem, 4vw, 1.8rem);
+  text-align: center;
+}
+
+.invite-dialog-card h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.25rem, 4.5vw, 1.5rem);
+}
+
+.invite-dialog-card p {
+  margin: 0 0 1.2rem;
+  color: var(--faint);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.invite-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+}
+
+@media (max-width: 480px) {
+  .invite-dialog-actions .btn {
+    width: 100%;
+  }
+}
+
+/* ---- Strip editor (expandable Paper & shape) ------------------------------
+   Collapsed by default so the preview owns the space; horizontal strips
+   get room because editors no longer fight the preview for height. */
+.strip-editor {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-2);
+  margin-bottom: 1.1rem;
+}
+
+.strip-editor-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.strip-editor-summary::-webkit-details-marker {
+  display: none;
+}
+
+.strip-editor-summary::after {
+  content: '+';
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--dim);
+}
+
+.strip-editor[open] .strip-editor-summary::after {
+  content: '−';
+}
+
+.strip-editor-hint {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: 400;
+  margin-right: auto;
+  margin-left: 0.8rem;
+  text-align: left;
+}
+
+.strip-editor-body {
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.strip-editor-body .grouplabel:first-child {
+  margin-top: 0.9rem;
+}
+
+/* Horizontal strips: preview spans full panel width (was crushed by the
+   editor column). Panel stays viewport-height; strip fits by width. */
+@media (min-width: 981px) {
+  .strip-preview-panel:has(.strip-canvas[data-wide='true']) {
+    height: min(calc(100dvh - 150px), 520px);
+  }
+
+  .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+  }
+}
+
+/* Horizontal finish: preview owns the width. Panel height shrinks to the
+   strip instead of stretching full viewport with dead space. */
+@media (min-width: 981px) {
+  .strip-preview-panel:has(.strip-canvas[data-wide='true']) {
+    height: auto;
+    min-height: 0;
+    padding: 1rem;
+  }
+
+  .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
+    width: 100%;
+    height: auto;
   }
 }
