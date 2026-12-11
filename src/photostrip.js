@@ -109,9 +109,9 @@ export function computeStripGeometry(count, layoutDescriptor) {
   // proportional across 4x2, 3x2, 2x2, 4x1. A fixed 600x360 cell works for
   // 2x2 but makes 4x2 strips too wide and 4x1 strips too tall.
   if (isGrid) {
-    // Dynamic sizing: base width scales with column count so strips stay
-    // within a comfortable viewing width (~1100px) regardless of layout.
-    const basePhotoW = Math.min(520, Math.max(220, 1100 / (cols + 0.8)));
+    // Smaller than before: grid canvases previously dominated the finish
+    // screen and pushed downloads below the fold. Cap total width ~880px.
+    const basePhotoW = Math.min(420, Math.max(180, 880 / (cols + 0.8)));
     const photoW = Math.round(basePhotoW);
     // Keep a 16:9-ish aspect for consistency with the stage preview,
     // but slightly taller (closer to 3:2) for multi-row grids so rows don't
@@ -195,13 +195,22 @@ export function computeStripGeometry(count, layoutDescriptor) {
 
 export const STRIP_SITE_URL = 'two-shot-photobooth.vercel.app';
 
-export function stripFooterText(caption = '') {
-  const dateStr = new Date().toLocaleDateString('en-US', {
+export function stripDateText() {
+  return new Date().toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
   });
-  return caption.trim() || `${STRIP_SITE_URL} • ${dateStr}`;
+}
+
+// Back-compat: footer line is always the site URL. A user caption is
+// drawn on its own line above it by renderPhotoStrip.
+export function stripFooterText() {
+  return `${STRIP_SITE_URL} • ${stripDateText()}`;
+}
+
+export function stripCaptionText(caption = '') {
+  return String(caption || '').trim();
 }
 
 /**
@@ -240,10 +249,12 @@ export async function renderPhotoStrip({
           ? { id: 'vertical', cols: 1, rows: 0 }
           : layoutType;
   const geometry = computeStripGeometry(count, effectiveLayout);
+  const captionText = stripCaptionText(caption);
+  if (captionText) geometry.footerH += 34;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   canvas.width = geometry.canvasW;
-  canvas.height = geometry.canvasH;
+  canvas.height = geometry.canvasH + (captionText ? 34 : 0);
 
   const footerText = stripFooterText(caption);
 
@@ -267,12 +278,17 @@ export async function renderPhotoStrip({
     drawCoverInto(ctx, validImages[i], cell);
   }
 
-  // Footer branding
+  // Footer branding: caption line (if any) above the always-present URL line.
   ctx.fillStyle = theme.text;
   ctx.font = geometry.footerFont;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2);
+  if (captionText) {
+    ctx.fillText(captionText, canvas.width / 2, canvas.height - geometry.footerH + 20);
+    ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2 + 15);
+  } else {
+    ctx.fillText(footerText, canvas.width / 2, canvas.height - geometry.footerH / 2);
+  }
 
   return canvas;
 }

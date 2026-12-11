@@ -3454,3 +3454,17 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
 .finish-grid:has(.strip-canvas[data-wide='true']) .finish-controls:empty {
   display: none;
 }
+
+/* Grid previews (2x2, 4x2): panel height follows the strip so downloads
+   directly under it stay in view. Classic tall strips keep the tall panel. */
+.strip-preview-panel:has(.strip-canvas[data-grid='true']) {
+  height: auto;
+  min-height: 0;
+  max-height: calc(100dvh - 150px);
+}
+
+.strip-preview-panel:has(.strip-canvas[data-grid='true']) .strip-canvas {
+  height: auto;
+  max-height: 100%;
+  width: auto;
+}

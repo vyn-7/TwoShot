@@ -70,12 +70,15 @@ test('2x2 renders two over two, distinct from 4x1 one row', () => {
   assert.notEqual(g22.canvasH, g41.canvasH);
 });
 
-test('strip footer shows the site URL, not ONLINE PHOTOBOOTH', async () => {
-  const { stripFooterText, STRIP_SITE_URL } = await import('../src/photostrip.js');
+test('strip footer always shows the site URL, caption is separate', async () => {
+  const { stripFooterText, stripCaptionText, STRIP_SITE_URL } = await import('../src/photostrip.js');
   assert.equal(STRIP_SITE_URL, 'two-shot-photobooth.vercel.app');
+  // Footer never depends on caption: URL stays even when a caption exists.
   assert.ok(stripFooterText('').startsWith('two-shot-photobooth.vercel.app'));
-  assert.ok(!stripFooterText('').includes('ONLINE PHOTOBOOTH'));
-  assert.equal(stripFooterText('  My caption  '), 'My caption');
+  assert.ok(stripFooterText('My caption').startsWith('two-shot-photobooth.vercel.app'));
+  assert.ok(!stripFooterText('My caption').includes('My caption'));
+  assert.equal(stripCaptionText('  My caption  '), 'My caption');
+  assert.equal(stripCaptionText(''), '');
 });
 
 test('unknown layout ids fall back safely to a vertical strip', () => {

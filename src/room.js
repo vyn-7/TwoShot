@@ -978,6 +978,7 @@ async function startSession(roomWatcher) {
   function applyLayoutFromRoom(layoutId) {
     const found = LAYOUTS.find((l) => l.id === layoutId) || LAYOUTS[0];
     selectedLayout = found;
+    if (typeof syncOrientationVisibility === 'function') syncOrientationVisibility();
     renderLayoutPicker(found.id);
   }
 
@@ -1667,6 +1668,7 @@ async function startSession(roomWatcher) {
     stripEditorBtn?.classList.remove('hidden');
     renderThemePicker();
     renderOrientationPicker();
+    syncOrientationVisibility();
     stripCaptionInput.value = currentCaption;
     scheduleStripPreview();
   }
@@ -1687,6 +1689,15 @@ async function startSession(roomWatcher) {
     updateBurstSelection();
   });
 
+
+  const orientationSectionEl = $('orientation-section');
+
+  function syncOrientationVisibility() {
+    // Grid layouts (2x2, 3x2, 4x2, 4x1) already define the shape.
+    // Vertical/Horizontal only applies to the classic single-strip.
+    const isGrid = (selectedLayout.cols || 0) > 1 || (selectedLayout.rows || 0) > 1;
+    orientationSectionEl?.classList.toggle('hidden', isGrid);
+  }
 
   function syncStripEditorHint() {
     if (!stripEditorHint) return;
@@ -1792,6 +1803,8 @@ async function startSession(roomWatcher) {
       ctx.drawImage(rendered, 0, 0);
       stripCanvas.setAttribute('aria-label', `Photo strip with ${selectedBlobs.length} frames`);
       stripCanvas.dataset.wide = rendered.width > rendered.height ? 'true' : 'false';
+      const isGridLayout = (selectedLayout.cols || 0) > 1 || (selectedLayout.rows || 0) > 1;
+      stripCanvas.dataset.grid = isGridLayout ? 'true' : 'false';
       stripPreviewDirty = false;
     } catch (err) {
       console.warn('Failed to render the strip preview:', err);
