@@ -79,14 +79,14 @@
 
     <div class="room-shell hidden">
       <section id="stage-area" class="hidden stage" aria-label="Shared stage" aria-busy="true">
-        <p id="proximity-warning" class="proximity hidden" role="alert">
-          Too close. Step back.
-        </p>
-
         <div class="canvas-frame">
           <div class="skeleton stage-skeleton" aria-hidden="true"></div>
           <canvas id="stage-canvas" class="stage-canvas" aria-label="Combined live stage"></canvas>
           <div id="flash-overlay" class="flash-overlay hidden"></div>
+          <p id="proximity-warning" class="proximity-chip hidden" role="alert">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3"/><circle cx="12" cy="12" r="8.5"/></svg>
+            <span>Too close — step back</span>
+          </p>
           <div id="countdown-overlay" class="countdown-overlay hidden">
             <div id="countdown-title" class="countdown-title">Ready</div>
             <span id="countdown-number" class="countdown-number"></span>
