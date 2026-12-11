@@ -69,7 +69,8 @@
       </div>
     </div>
 
-    <div id="error-box" class="errorbox hidden" role="alert">
+    <div id="error-box" class="errorbox hidden" role="alertdialog" aria-modal="true" aria-labelledby="error-title">
+      <h2 id="error-title">Something went wrong</h2>
       <p id="error-message"></p>
       <div class="btnrow">
         <button id="retry-btn" type="button" class="btn btn-primary">Try again</button>
@@ -170,6 +171,25 @@
 
 
     <section id="review-area" class="hidden review" aria-label="Choose photos">
+      <div class="review-layout">
+        <div class="review-stage-col">
+          <section id="review-stage-area" class="hidden stage review-stage" aria-label="Camera preview">
+            <div class="canvas-frame review-canvas-frame">
+              <canvas id="review-canvas" class="stage-canvas" aria-label="Combined live stage"></canvas>
+            </div>
+            <div class="stage-dock review-dock">
+              <div class="dock-left">
+                <ul id="review-participants" class="participants" aria-label="Participants"></ul>
+              </div>
+              <div class="dock-right">
+                <div class="mic-row">
+                  <button id="review-mic-btn" class="btn btn-quiet mic-btn" type="button" aria-pressed="true"></button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="review-main">
       <div id="selection-phase">
         <div class="review-head">
           <div>
@@ -239,6 +259,8 @@
             </div>
             <p id="recap-note" class="finish-note" role="status"></p>
           </div>
+        </div>
+      </div>
         </div>
       </div>
     </section>

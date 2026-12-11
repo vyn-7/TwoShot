@@ -80,6 +80,11 @@ const sceneLabelEl = $('scene-label');
 const connectionChip = null; // status is shown by dots/controls, not text
 
 const reviewArea = $('review-area');
+const reviewStageArea = $('review-stage-area');
+const reviewCanvas = $('review-canvas');
+const reviewParticipantsEl = $('review-participants');
+const reviewMicBtn = $('review-mic-btn');
+let reviewCompositor = null;
 const selectionPhaseEl = $('selection-phase');
 const roomShellEl = document.querySelector('.room-shell');
 const burstGridEl = $('burst-grid');
@@ -492,6 +497,7 @@ async function startSession(roomWatcher) {
   let segmenter;
   try {
     segmenter = await createSegmenter();
+    armSegWatchdog();
   } catch (err) {
     console.warn('Segmentation unavailable, showing raw camera:', err);
     segmenter = null;
@@ -590,21 +596,27 @@ async function startSession(roomWatcher) {
   // ---- Participants ------------------------------------------------------
   let lastRenderedRoom = null;
   const partRows = {};
+  const reviewPartRows = {};
   function ensureParticipantRows() {
     if (partRows.host) return;
     for (const key of ['host', 'guest']) {
       const own = key === role;
-      const li = document.createElement('li');
-      li.className = 'participant';
-      li.id = `part-${key}`;
-      li.innerHTML =
-        `<span class="p-dot" aria-hidden="true"></span>` +
-        ICONS.user +
-        `<span class="p-name">${own ? `You · ${key === 'host' ? 'Host' : 'Guest'}` : (key === 'host' ? 'Host' : 'Guest')}</span>` +
-        `<span class="p-ready" aria-hidden="true"></span>` +
-        `<span class="p-mic" aria-hidden="true"></span>`;
-      participantsEl.appendChild(li);
-      partRows[key] = { li, mic: li.querySelector('.p-mic'), ready: li.querySelector('.p-ready') };
+      const makeRow = (listEl, suffix) => {
+        if (!listEl) return null;
+        const li = document.createElement('li');
+        li.className = 'participant';
+        li.id = `part-${key}${suffix}`;
+        li.innerHTML =
+          `<span class="p-dot" aria-hidden="true"></span>` +
+          ICONS.user +
+          `<span class="p-name">${own ? `You · ${key === 'host' ? 'Host' : 'Guest'}` : (key === 'host' ? 'Host' : 'Guest')}</span>` +
+          `<span class="p-ready" aria-hidden="true"></span>` +
+          `<span class="p-mic" aria-hidden="true"></span>`;
+        listEl.appendChild(li);
+        return { li, mic: li.querySelector('.p-mic'), ready: li.querySelector('.p-ready') };
+      };
+      partRows[key] = makeRow(participantsEl, '');
+      reviewPartRows[key] = makeRow(reviewParticipantsEl, '-review');
     }
   }
 
@@ -639,8 +651,15 @@ async function startSession(roomWatcher) {
       ? { host: Boolean(room.ready_host), guest: Boolean(room.ready_guest) }
       : { host: false, guest: false };
     for (const key of ['host', 'guest']) {
-      const row = partRows[key];
-      if (!row) continue;
+      for (const rows of [partRows, reviewPartRows]) {
+        const row = rows[key];
+        if (!row) continue;
+        applyParticipantRow(row, key, presence, readiness);
+      }
+    }
+  }
+
+  function applyParticipantRow(row, key, presence, readiness) {
       row.li.classList.toggle('present', presence[key]);
       const isReady = readiness[key];
       row.li.classList.toggle('ready', isReady);
@@ -658,7 +677,6 @@ async function startSession(roomWatcher) {
       row.mic.innerHTML = micHtml;
       row.mic.classList.toggle('muted', muted);
       row.mic.classList.toggle('hidden', micHtml === '');
-    }
   }
 
   micBtn.addEventListener('click', () => {
@@ -672,6 +690,8 @@ async function startSession(roomWatcher) {
   });
   renderMicButton();
   renderParticipants();
+  // review mic mirrors main mic (same stream/track toggle)
+  reviewMicBtn?.addEventListener('click', () => micBtn?.click());
 
   // ---- Shared scene ------------------------------------------------------
   function selectBackground(id) {
@@ -691,6 +711,27 @@ async function startSession(roomWatcher) {
   }
 
   let bgRequest = 0;
+  let currentBackground = { kind: 'color', value: '#12121a' };
+
+  function backgroundTone(bg) {
+    // Sample the backdrop's average luminance so countdown text contrasts
+    // with the actual background, not the page theme.
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24; c.height = 14;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      if (bg.kind === 'image' && bg.img) cx.drawImage(bg.img, 0, 0, 24, 14);
+      else { cx.fillStyle = bg.value || '#12121a'; cx.fillRect(0, 0, 24, 14); }
+      const d = cx.getImageData(0, 0, 24, 14).data;
+      let lum = 0; let n = 0;
+      for (let i = 0; i < d.length; i += 4) { lum += (0.2126 * d[i] + 0.7152 * d[i+1] + 0.0722 * d[i+2]) / 255; n++; }
+      return n && lum / n > 0.55 ? 'light' : 'dark';
+    } catch { return 'dark'; }
+  }
+
+  function syncCountdownTone() {
+    countdownOverlay.dataset.tone = backgroundTone(currentBackground);
+  }
   async function syncBackground(id) {
     const request = ++bgRequest;
     sceneLabelEl.textContent = getBackgroundLabel(id);
@@ -698,11 +739,15 @@ async function startSession(roomWatcher) {
       const spec = getBackgroundById(id);
       const loaded = await loadBackground(spec);
       if (request !== bgRequest) return;
+      currentBackground = loaded;
       compositor.setBackground(loaded);
+      syncCountdownTone();
+      reviewCompositor?.setBackground(loaded);
       markBackgroundPicker(bgPickerEl, id);
     } catch {
       if (request !== bgRequest) return;
-      compositor.setBackground({ kind: 'color', value: '#12121a' });
+      currentBackground = { kind: 'color', value: '#12121a' };
+      compositor.setBackground(currentBackground);
     }
   }
 
@@ -1122,6 +1167,7 @@ async function startSession(roomWatcher) {
     const runId = ++captureRunId;
     sessionActive = true;
     setDrawer(false);
+    syncCountdownTone();
     countdownOverlay.classList.remove('hidden');
     captureProgressEl.classList.remove('hidden');
     readyBtn.disabled = true;
@@ -1185,7 +1231,18 @@ async function startSession(roomWatcher) {
         });
 
         const clipPromise = slotRecorder ? slotRecorder.stop() : Promise.resolve(null);
-        const blobPromise = new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+        const blobPromise = (async () => {
+          try {
+            const hi = document.createElement('canvas');
+            const hiComp = createCompositor(hi, 1920, 1080, false);
+            hiComp.setBackground(currentBackground);
+            hiComp.setLayout(compositor.getLayout());
+            hiComp.render(buildEntries());
+            return await new Promise((resolve) => hi.toBlob(resolve, 'image/jpeg', 0.95));
+          } catch {
+            return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+          }
+        })();
 
         flashOverlay.classList.remove('hidden');
         flashOverlay.classList.add('flash-active');
@@ -1257,7 +1314,16 @@ async function startSession(roomWatcher) {
 
   // ---- Review ------------------------------------------------------------
   function showReviewScreen() {
-    previewActive = false;
+    // Keep a live mini preview during review so both people can talk
+    // and judge frames against how they looked. Render loop below
+    // draws to reviewCompositor while review is open.
+    if (reviewCanvas && !reviewCompositor) {
+      reviewCompositor = createCompositor(reviewCanvas, 1280, 720, true);
+      reviewCompositor.setBackground(currentBackground);
+      reviewCompositor.setLayout(compositor.getLayout());
+    }
+    reviewStageArea?.classList.remove('hidden');
+    previewActive = true; // render loop continues (draws review stage)
     stageArea.classList.add('hidden');
     roomShellEl?.classList.add('hidden');
     setDrawer(false);
@@ -1696,6 +1762,7 @@ async function startSession(roomWatcher) {
     clipDurations = [];
     capturedFrames = [];
     reviewArea.classList.add('hidden');
+    reviewStageArea?.classList.add('hidden');
     roomShellEl?.classList.remove('hidden');
     selectionPhaseEl.classList.remove('hidden');
     stageArea.classList.remove('hidden');
@@ -1753,6 +1820,37 @@ async function startSession(roomWatcher) {
   let segBusy = false;
   let segClock = 1;
   let shutterBusy = false;
+  let segWatchdogTimer = null;
+  let segStuckSince = 0;
+  let segRecoveries = 0;
+
+  // WebGL context loss (tab switch, GPU reset, popup stall) silently kills
+  // MediaPipe GPU inference: segmentForVideo stops calling back and the
+  // last mask freezes (often an empty one, so no person shows). Watch for
+  // staleness and rebuild the segmenter instead of staying broken.
+  function armSegWatchdog() {
+    if (segWatchdogTimer) return;
+    segWatchdogTimer = setInterval(() => {
+      if (!previewActive || !segmenter || document.hidden) { segStuckSince = 0; return; }
+      const now = performance.now();
+      const live = [slots.host, slots.guest].filter((sl) => sl.video && sl.video.readyState >= 2);
+      const stale = live.some((sl) => now - (sl.lastSegAt || 0) > 3000);
+      if (!stale) { segStuckSince = 0; return; }
+      if (!segStuckSince) { segStuckSince = now; return; }
+      if (now - segStuckSince < 2000) return;
+      segStuckSince = 0;
+      if (segRecoveries >= 3) { console.warn('Segmentation watchdog: giving up after recoveries.'); return; }
+      segRecoveries += 1;
+      console.warn('Segmentation watchdog: rebuilding segmenter after stall.');
+      segBusy = false;
+      const old = segmenter;
+      segmenter = null;
+      try { old?.close?.(); } catch {}
+      createSegmenter()
+        .then((fresh) => { if (previewActive) segmenter = fresh; })
+        .catch((err) => console.warn('Segmenter rebuild failed:', err?.message));
+    }, 1000);
+  }
 
   const segCanvas = document.createElement('canvas');
   segCanvas.width = isLowEnd ? 256 : 384;
@@ -1875,7 +1973,11 @@ async function startSession(roomWatcher) {
     trySegment();
     voiceTick(t);
     try {
-      compositor.render(buildEntries());
+      if (reviewStageArea && !reviewStageArea.classList.contains('hidden') && reviewCompositor) {
+        reviewCompositor.render(buildEntries());
+      } else {
+        compositor.render(buildEntries());
+      }
       if (stageArea.getAttribute('aria-busy') === 'true') stageArea.removeAttribute('aria-busy');
     } catch (err) {
       console.warn('Compositor frame failed:', err?.message);
