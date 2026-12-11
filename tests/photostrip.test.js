@@ -107,3 +107,21 @@ test('drawCoverInto clips cover-fit media to its cell', () => {
   assert.deepEqual(calls.slice(0, 4), ['save', 'beginPath', ['rect', 10, 20, 100, 100], 'clip']);
   assert.equal(calls.at(-1), 'restore');
 });
+
+test('3x3 layout creates three collision-free rows of three', () => {
+  const g = computeStripGeometry(9, '3x3');
+  assert.equal(g.cells.length, 9);
+  assert.equal(new Set(g.cells.map((c) => c.x)).size, 3);
+  assert.equal(new Set(g.cells.map((c) => c.y)).size, 3);
+  assertNoCellCollisions(g);
+});
+
+test('solo-only 1x4 geometry is a single column of four', async () => {
+  const { getLayoutDescriptor } = await import('../src/photostrip.js');
+  // 1x4 is a room.js solo layout; geometry falls back to vertical column
+  // with count-driven rows, which is exactly one column.
+  const g = computeStripGeometry(4, 'vertical');
+  assert.equal(new Set(g.cells.map((c) => c.x)).size, 1);
+  assert.equal(new Set(g.cells.map((c) => c.y)).size, 4);
+  assert.equal(getLayoutDescriptor('3x3').cols, 3);
+});

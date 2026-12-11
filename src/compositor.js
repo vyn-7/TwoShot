@@ -237,12 +237,13 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
   }
 
   // 'together' — both cutouts share one full-bleed background, scaled to a
-  // common height and anchored to the bottom edge, host left of guest.
-  // 'split'  — classic side-by-side halves (kept for photo-strip layouts).
+  // common height and anchored to the bottom edge. Host sticks to the left
+  // edge, guest to the right edge, and the pair is centered as a unit so
+  // they sit close together (touching for typical webcams, never a wide
+  // gap in the middle). 'split' — classic side-by-side halves.
   let layoutMode = 'together';
 
-  const TOGETHER_HEIGHT = 0.85;   // person height as fraction of canvas
-  const TOGETHER_CENTERS = { host: 0.37, guest: 0.63 };
+  const TOGETHER_HEIGHT = 0.85; // person height as fraction of canvas
 
   function computeRects(activeEntries) {
     if (layoutMode !== 'together') {
@@ -257,18 +258,59 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
       };
     }
 
-    const targetH = Math.round(height * TOGETHER_HEIGHT);
-    const rects = {};
+    let targetH = Math.round(height * TOGETHER_HEIGHT);
+    const sized = [];
     for (const entry of activeEntries) {
       if (!entry.sourceH) continue;
       const scale = targetH / entry.sourceH;
       const w = Math.max(2, Math.round(entry.sourceW * scale));
-      const centerFrac = TOGETHER_CENTERS[entry.key] ?? 0.5;
-      let x = Math.round(width * centerFrac - w / 2);
-      x = Math.max(0, Math.min(width - w, x));
-      rects[entry.key] = { x, y: height - targetH, w, h: targetH };
+      sized.push({ key: entry.key, w, aspect: entry.sourceW / entry.sourceH });
+    }
+    // Two people at full height overflow a 16:9 canvas with 16:9 webcams.
+    // Shrink the pair to fit side-by-side, touching, centered as a unit.
+    if (sized.length === 2) {
+      const totalW = sized[0].w + sized[1].w;
+      if (totalW > width) {
+        const fitH = Math.floor((width / (sized[0].aspect + sized[1].aspect)));
+        targetH = Math.min(targetH, fitH);
+        for (const e of sized) e.w = Math.max(2, Math.round(targetH * e.aspect));
+      }
+    }
+    // Order host left -> guest right; solo takes the full frame centered.
+    sized.sort((a, b) => sideRank(a.key) - sideRank(b.key));
+    const totalW = sized.reduce((sum, e) => sum + e.w, 0);
+    const rects = {};
+    if (sized.length === 1) {
+      const e = sized[0];
+      rects[e.key] = {
+        x: Math.max(0, Math.round((width - e.w) / 2)),
+        y: height - targetH,
+        w: e.w,
+        h: targetH
+      };
+      return rects;
+    }
+    // Pair anchored to opposite edges when it fits; otherwise centered
+    // with overlap clamped so neither person is pushed off-canvas.
+    let leftX;
+    if (totalW <= width) {
+      leftX = Math.max(0, Math.round((width - totalW) / 2));
+    } else {
+      leftX = 0;
+    }
+    let cursor = leftX;
+    for (const e of sized) {
+      const x = Math.max(0, Math.min(width - e.w, cursor));
+      rects[e.key] = { x, y: height - targetH, w: e.w, h: targetH };
+      cursor += e.w;
     }
     return rects;
+  }
+
+  function sideRank(key) {
+    if (key === 'host') return 0;
+    if (key === 'guest') return 1;
+    return 2;
   }
 
   // entries: [{ key, source, sourceW, sourceH, mask?, filmId?, cssFilter? }]

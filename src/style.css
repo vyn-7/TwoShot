@@ -2201,201 +2201,6 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   line-height: 1.5;
 }
 
-/* ---- Afterglow modal ---------------------------------------------------- */
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
-  background: rgba(4, 4, 3, 0.82);
-}
-
-.modal-card {
-  width: min(1000px, 100%);
-  height: min(86vh, 860px);
-  display: flex;
-  flex-direction: column;
-  background: var(--paper-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 21px;
-  overflow: hidden;
-  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
-}
-
-.modal-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.2rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.modal-head h2 {
-  font-family: var(--font-serif);
-  font-weight: 600;
-  font-size: 1.25rem;
-}
-
-.modal-head p {
-  color: var(--dim);
-  font-size: 0.74rem;
-  margin-top: 0.15rem;
-}
-
-.afterglow-preview {
-  flex: 1;
-  min-height: 320px;
-  overflow: auto;
-  background:
-    radial-gradient(900px 520px at 50% -10%, rgba(25, 184, 166, 0.08), transparent 65%),
-    #0b0a08;
-  position: relative;
-  cursor: none;
-}
-
-.ag-shell {
-  min-height: 100%;
-  padding: clamp(0.8rem, 2.4vw, 1.4rem);
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-}
-
-.ag-stage {
-  position: relative;
-}
-
-.ag-sheet {
-  max-width: 820px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.55rem, 1.6vw, 0.9rem);
-  padding: clamp(0.6rem, 1.8vw, 1rem);
-  background: #16120e;
-  border: 1px solid #2c241c;
-  border-radius: 18px;
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
-}
-
-.ag-print {
-  position: relative;
-  background: #080706;
-  overflow: hidden;
-}
-
-.ag-print-canvas {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  height: auto;
-}
-
-.ag-source {
-  display: none;
-}
-
-.ag-print figcaption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.55rem 0.7rem;
-  font-family: var(--font-mono);
-  font-size: 0.55rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(242, 234, 220, 0.66);
-  background: linear-gradient(transparent, rgba(5, 4, 3, 0.72));
-  pointer-events: none;
-}
-
-.ag-print-mark {
-  color: var(--accent);
-}
-
-.ag-lamp {
-  position: absolute;
-  z-index: 2;
-  left: var(--ag-x, 50%);
-  top: var(--ag-y, 50%);
-  width: 180px;
-  height: 180px;
-  margin: -90px 0 0 -90px;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(
-    circle,
-    rgba(140, 230, 220, 0.34) 0%,
-    rgba(25, 184, 166, 0.14) 34%,
-    transparent 68%
-  );
-  mix-blend-mode: screen;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.afterglow-preview.is-lit .ag-lamp {
-  opacity: 1;
-}
-
-.ag-foot {
-  width: 100%;
-  max-width: 820px;
-  margin: 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.8rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid #2c241c;
-}
-
-.ag-caption {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 1.1rem;
-  color: var(--ink);
-}
-
-.ag-credit {
-  margin-top: 0.25rem;
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
-.ag-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  padding: 0.9rem 1.2rem;
-  border-top: 1px solid var(--line);
-}
-
-.modal-note {
-  margin-right: auto;
-  font-size: 0.7rem;
-  color: var(--dim);
-}
-
 /* ---- Scrollbar ---------------------------------------------------------- */
 ::-webkit-scrollbar {
   width: 9px;
@@ -2706,29 +2511,8 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
     grid-template-columns: 1fr;
   }
 
-  .modal {
-    padding: 0;
-  }
-
-  .modal-card {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-    border: none;
-  }
-
-  .ag-sheet {
-    grid-template-columns: 1fr;
-  }
-
   .finish-secondary .btn {
     flex: 1 1 auto;
-  }
-}
-
-@media (hover: none) {
-  .afterglow-preview {
-    cursor: auto;
   }
 }
 
@@ -3482,4 +3266,168 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
     height: 100%;
     width: auto;
   }
+}
+
+/* ---- Welcome dialog ------------------------------------------------------
+   Shown before any camera or room work. Mode + visual layout picker +
+   (solo only) background-removal toggle. Fits one screen, no scroll. */
+body.welcome-pending #boot-screen {
+  visibility: hidden;
+}
+
+.welcome-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--veil);
+}
+
+.welcome-dialog.hidden {
+  display: none;
+}
+
+.welcome-card {
+  width: min(94vw, 30rem);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: clamp(1.2rem, 4vw, 1.8rem);
+}
+
+.welcome-card h2 {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.3rem, 4.5vw, 1.6rem);
+  text-align: center;
+}
+
+.welcome-card p {
+  margin: 0 0 1rem;
+  color: var(--faint);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.welcome-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.welcome-mode {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  padding: 0.8rem 0.9rem;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.welcome-mode.is-active {
+  border-color: var(--accent);
+  background: var(--paper-2);
+}
+
+.welcome-mode-name {
+  font-weight: 600;
+}
+
+.welcome-mode-sub {
+  font-size: 0.78rem;
+  color: var(--dim);
+}
+
+.welcome-bg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0 0.9rem;
+  font-size: 0.92rem;
+}
+
+.welcome-layout-title {
+  margin: 0.2rem 0 0.6rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.welcome-layouts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.55rem;
+}
+
+.welcome-tile {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  padding: 0.65rem 0.5rem 0.55rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.welcome-tile.is-active {
+  border-color: var(--accent);
+  background: var(--paper-2);
+}
+
+.welcome-diagram {
+  display: grid;
+  gap: 2px;
+  width: 44px;
+}
+
+.welcome-diagram span {
+  display: block;
+  height: 9px;
+  background: currentColor;
+  opacity: 0.55;
+  border-radius: 2px;
+}
+
+.welcome-tile.is-active .welcome-diagram span {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.welcome-tile-label {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+}
+
+.welcome-tile-sub {
+  font-size: 0.68rem;
+  color: var(--dim);
+}
+
+.welcome-layout-note {
+  margin: 0.6rem 0 1rem !important;
+  font-family: var(--font-mono);
+  font-size: 0.72rem !important;
+}
+
+.lobby-solo-row {
+  margin: 0 0 1rem;
 }

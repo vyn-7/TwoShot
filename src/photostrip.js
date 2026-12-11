@@ -77,6 +77,7 @@ export function drawCoverInto(ctx, img, cell) {
 // arranged on the final photostrip. This replaces the binary 'vertical' vs
 // 'grid' split with specific shapes matching the user's selected layout.
 export const LAYOUT_GEOMETRIES = {
+  '3x3': { cols: 3, rows: 3 },
   '4x2': { cols: 4, rows: 2 },
   '3x2': { cols: 3, rows: 2 },
   '2x2': { cols: 2, rows: 2 },
@@ -168,7 +169,7 @@ export function computeStripGeometry(count, layoutDescriptor) {
     };
   }
 
-  // Default: vertical photo strip (single column, tall canvas).
+  // (Vertical default below; grid branch above already caps width.)
   // Width-driven like a real booth strip: fixed narrow canvas, frames
   // stack by height so the result is unmistakably portrait for any count.
   const photoW = 560;
@@ -250,11 +251,13 @@ export async function renderPhotoStrip({
           : layoutType;
   const geometry = computeStripGeometry(count, effectiveLayout);
   const captionText = stripCaptionText(caption);
-  if (captionText) geometry.footerH += 34;
+  // Footer lives INSIDE canvasH: grow the canvas when a caption adds a line.
+  const extraFooterH = captionText ? 34 : 0;
+  geometry.footerH += extraFooterH;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   canvas.width = geometry.canvasW;
-  canvas.height = geometry.canvasH + (captionText ? 34 : 0);
+  canvas.height = geometry.canvasH + extraFooterH;
 
   const footerText = stripFooterText(caption);
 

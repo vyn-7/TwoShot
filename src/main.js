@@ -67,6 +67,11 @@ for (const trigger of document.querySelectorAll('[data-open-tab]')) {
   });
 }
 
+// Solo booth: preselect solo mode so the welcome dialog opens on solo.
+document.getElementById('solo-link')?.addEventListener('click', () => {
+  try { sessionStorage.setItem('photobooth:mode', 'solo'); } catch { /* private mode */ }
+});
+
 // A room URL shared as /?room=K7M2XQ opens the join tab with the code filled.
 const params = new URLSearchParams(window.location.search);
 const sharedRoom = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

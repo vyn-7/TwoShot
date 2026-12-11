@@ -6,7 +6,7 @@
 
 <h1 align="center">Two Shot</h1>
 
-<p align="center">Online photobooth for two people. One host, one guest, one shared stage, one photo strip.</p>
+<p align="center">Online photobooth for one or two people. Solo booth locally, or a shared room for two.</p>
 
 <p align="center">
   <a href="https://two-shot-photobooth.vercel.app/">two-shot-photobooth.vercel.app</a>
@@ -19,7 +19,7 @@
   <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=flat-square&logo=webrtc&logoColor=white" />
   <img alt="MediaPipe" src="https://img.shields.io/badge/MediaPipe-009688?style=flat-square&logo=mediapipe&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/tests-110%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/tests-112%20passing-brightgreen?style=flat-square" />
 </p>
 
 <p align="center">
@@ -28,24 +28,25 @@
 
 ## What it does
 
-Two people open the same room from separate browsers. Each browser removes its own background locally, composites both people onto a shared scene, and shows a live two-person preview. The host starts a countdown synced to server time. Both shutter buttons fire at the same instant. You pick the keepers, then download the strip, a recap video, or an offline Afterglow file.
+Start with a welcome dialog. Choose solo or two-person mode, pick a layout from visual tiles, and continue. The camera starts only after you continue.
 
-No accounts. No uploads. Frames never touch a server. Rooms expire after two hours and are deleted.
+Solo mode runs entirely in your browser. No room, no passcode, no server. You can turn background removal on or off. Solo layouts include 2x2, 3x2, 4x2, 3x3, 4x1, and 1x4.
+
+Two-person mode opens a short-lived room. Each browser removes its own background locally, composites both people onto a shared scene, and shows a live preview with the host on the left and the guest on the right, stuck close together. The host starts a countdown synced to server time. You pick the keepers, then download the strip or a recap video.
+
+No accounts. No uploads. Frames never touch a server. Duo rooms expire after two hours and are deleted.
 
 **Live demo:** https://two-shot-photobooth.vercel.app/
 
-## Afterglow
-
-Afterglow is a single self-contained HTML file with your selected frames embedded. It makes no network requests and runs offline in any modern browser. Inside it, a pointer-controlled light develops the photos like a darkroom safelight. You can zoom and reposition prints. The file does not depend on this server.
-
 ## Features
 
-- **Two-person booth.** One host and one guest on a shared stage. Layouts: `together` (full bleed, bottom anchored) and `split`.
+- **Solo booth.** Local-only session with optional background removal. No room row, no signaling, no server clock needed.
+- **Two-person booth.** One host and one guest on a shared stage. Background removal is always on. Layouts: `together` (full bleed, bottom anchored, pair touching) and `split`.
 - **Server-synced countdown.** Capture times come from Supabase server time (`get_server_time()` plus a client offset), so both devices fire together.
 - **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at full resolution before compositing.
 - **Film grades.** Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
-- **Strip export.** Themes, vertical or horizontal shape, optional caption, keeper selection, PNG download. Grid layouts render as chosen: 2x2 is two over two, 4x1 is one row of four.
+- **Strip export.** Themes, vertical or horizontal shape for classic strips, optional caption, keeper selection, PNG download. Grid layouts render as chosen: 2x2 is two over two, 4x1 is one row of four, 3x3 is three rows of three. The site URL stays in the footer even when a caption is set.
 - **Video recap.** Per-shot clips stitched into a recap video (WebM or MP4 where supported), with stills as fallback.
 - **Voice and presence.** Microphone mute state and a speaking indicator during setup and photo selection.
 - **Passcode rooms.** The passcode derives an AES-GCM key (PBKDF2, room-bound salt) that seals all SDP and ICE signaling. Broadcast subscribers without the passcode see ciphertext only.
@@ -74,7 +75,7 @@ Compositing is local on both browsers. The host captures canonical frames and se
 3. **Signaling.** Both browsers derive the same AES-GCM key from passcode and room id. Offers, answers, and candidates travel as sealed envelopes only.
 4. **Sync.** Background, layout, readiness, and capture start time flow through Supabase Realtime.
 5. **Capture.** At shutter time each side composites locally. The host sends canonical frames over the data channel so both strips match.
-6. **Export.** Pick keepers, then download the strip PNG, the recap video, or the Afterglow file.
+6. **Export.** Pick keepers, then download the strip PNG or the recap video.
 
 ## Security notes
 
@@ -122,7 +123,7 @@ npm test
 npm run build
 ```
 
-Open two browsers or a private window. Create a room as host, join as guest, set a scene, press ready on both sides, and start the countdown.
+Open the landing page and choose Solo booth for a local session, or create a room as host and join as guest in a second browser. Set a scene, press ready, and start the countdown.
 
 ## Project structure
 
@@ -142,8 +143,6 @@ src/
   photostrip.js              Strip themes, geometry, footer, export
   recap.js                   Recap video assembly
   slotrecorder.js            Per-shot clip recording
-  afterglow.js               Offline HTML keepsake generator
-  afterglow-preview.js       In-app Afterglow preview
   voice.js                   Microphone and speaking state
   proximity.js               Too-close detection
 api/
@@ -162,7 +161,7 @@ The landing page is indexable. It includes canonical, Open Graph, and Twitter me
 
 - The AI realism pass is not implemented. The standard composite is the output.
 - Two real devices remain the definitive camera and microphone test.
-- The booth supports exactly two participants by design.
+- Solo mode is local-only. It has no room, invite link, or peer. Duo mode supports exactly one host and one guest.
 
 ## License
 

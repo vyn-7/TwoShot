@@ -32,8 +32,6 @@ import {
 import { generateRecapVideo, isRecapSupported, recapExtensionForMimeType } from './recap.js';
 import { startSlotRecorder, isSlotRecordingSupported } from './slotrecorder.js';
 import { FILMS, getFilmById } from './films.js';
-import { buildAfterglowHtml } from './afterglow.js';
-import { mountAfterglowPreview } from './afterglow-preview.js';
 import { deriveSignalKey } from './signal-crypto.js';
 import { ICONS } from './icons.js';
 import { VoiceMeter } from './voice.js';
@@ -46,6 +44,24 @@ const otherRole = role === 'host' ? 'guest' : 'host';
 const passcode = sessionStorage.getItem('photobooth:passcode') || '';
 
 const $ = (id) => document.getElementById(id);
+
+// 2x2 is the default: four frames, one tight strip. The rest trade frame count
+// for shape. Duo layouts sync through rooms.layout; the solo list is local
+// only (no room row exists) and reuses cols/rows/shots so capture, burst
+// picking, and strip geometry share one code path.
+const LAYOUTS = [
+  { id: '2x2', label: '2×2', cols: 2, rows: 2, shots: 4 },
+  { id: '3x2', label: '3×2', cols: 3, rows: 2, shots: 6 },
+  { id: '4x2', label: '4×2', cols: 4, rows: 2, shots: 8 },
+  { id: '3x3', label: '3×3', cols: 3, rows: 3, shots: 9 },
+  { id: '4x1', label: '4×1', cols: 4, rows: 1, shots: 4 }
+];
+const SOLO_LAYOUTS = [
+  ...LAYOUTS,
+  { id: '1x4', label: '1×4', cols: 1, rows: 4, shots: 4 }
+];
+const isSoloMode = new URLSearchParams(window.location.search).get('mode') === 'solo';
+
 
 const statusEl = $('peer-status');
 const participantsEl = $('participants');
@@ -99,18 +115,12 @@ const stripOrientationPickerEl = $('strip-orientation-picker');
 const stripCaptionInput = $('strip-caption-input');
 const stripCanvas = $('strip-canvas');
 const downloadStripBtn = $('download-strip-btn');
-const afterglowBtn = $('afterglow-btn');
 const downloadRecapBtn = $('download-recap-btn');
 const retakeBtn = $('retake-btn');
 const recapProgressContainer = $('recap-progress-container');
 const recapBar = $('recap-bar');
 const recapLabel = $('recap-label');
 const recapNoteEl = $('recap-note');
-const afterglowModal = $('afterglow-modal');
-const afterglowPreview = $('afterglow-preview');
-const afterglowNote = $('afterglow-note');
-const afterglowCloseBtn = $('afterglow-close');
-const afterglowDownloadBtn = $('afterglow-download');
 
 startBtn.innerHTML = ICONS.camera;
 
@@ -155,7 +165,7 @@ const inviteDialogCopy = $('invite-dialog-copy');
 let inviteDialogShownFor = null;
 
 function maybeShowInviteDialog() {
-  if (role !== 'host' || !inviteDialog) return;
+  if (isSoloMode || role !== 'host' || !inviteDialog) return;
   const key = `photobooth:invite-shown:${roomId}`;
   try {
     if (sessionStorage.getItem(key)) return;
@@ -182,7 +192,125 @@ inviteDialog?.addEventListener('click', (e) => {
   if (e.target === inviteDialog) hideInviteDialog();
 });
 
-const stripEditorHint = $('strip-editor-hint');
+
+// ---- Welcome gate ---------------------------------------------------------
+// Landing shows the same chooser after Continue-on-landing OR on direct
+// room.html entry. Duo stays authoritative (room row); solo is local-only.
+// No camera, no authorization, no room watcher runs until confirmed.
+const welcomeDialog = $('welcome-dialog');
+let welcomeLayoutId = null;
+let welcomeMode = isSoloMode ? 'solo' : 'duo';
+let welcomeBgRemove = true;
+let welcomeResolve = null;
+
+function layoutDiagramHtml(layout) {
+  const cells = Array.from({ length: layout.cols * layout.rows }, () => '<span></span>').join('');
+  return `<span class="welcome-diagram" style="grid-template-columns:repeat(${layout.cols},1fr)" aria-hidden="true">${cells}</span>`;
+}
+
+function renderWelcomeLayouts(containerId, pickerId) {
+  const container = $(containerId);
+  if (!container) return;
+  const list = welcomeMode === 'solo' ? SOLO_LAYOUTS : LAYOUTS;
+  container.innerHTML = '';
+  for (const layout of list) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'welcome-tile' + (layout.id === welcomeLayoutId ? ' is-active' : '');
+    btn.setAttribute('aria-pressed', String(layout.id === welcomeLayoutId));
+    btn.dataset.layoutId = layout.id;
+    btn.innerHTML = `${layoutDiagramHtml(layout)}<span class="welcome-tile-label">${layout.label}</span><span class="welcome-tile-sub">${layout.shots} frames</span>`;
+    btn.addEventListener('click', () => {
+      welcomeLayoutId = layout.id;
+      for (const t of container.querySelectorAll('.welcome-tile')) {
+        const active = t.dataset.layoutId === layout.id;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-pressed', String(active));
+      }
+    });
+    container.appendChild(btn);
+  }
+  if (!welcomeLayoutId || !list.some((l) => l.id === welcomeLayoutId)) {
+    welcomeLayoutId = list[0].id;
+    for (const t of container.querySelectorAll('.welcome-tile')) {
+      const active = t.dataset.layoutId === welcomeLayoutId;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-pressed', String(active));
+    }
+  }
+  if (pickerId) {
+    const note = $(pickerId);
+    if (note) note.textContent = `${list.find((l) => l.id === welcomeLayoutId).label} · ${list.find((l) => l.id === welcomeLayoutId).shots} frames`;
+  }
+}
+
+function syncWelcomeModeUi() {
+  try { syncWelcomeModeUiInner(); } catch (err) { console.warn('Welcome render failed:', err?.message); }
+}
+
+function syncWelcomeModeUiInner() {
+  const solo = welcomeMode === 'solo';
+  $('welcome-mode-solo')?.classList.toggle('is-active', solo);
+  $('welcome-mode-duo')?.classList.toggle('is-active', !solo);
+  $('welcome-mode-solo')?.setAttribute('aria-pressed', String(solo));
+  $('welcome-mode-duo')?.setAttribute('aria-pressed', String(!solo));
+  $('welcome-bg-row')?.classList.toggle('hidden', !solo);
+  const bw = $('welcome-bg-toggle');
+  if (bw) bw.textContent = welcomeBgRemove ? 'On' : 'Off';
+  $('welcome-instructions').textContent = solo
+    ? 'Pick a layout, turn background removal on or off, then continue. The camera starts after you continue.'
+    : 'Pick a layout, then continue. You will create or join the room next.';
+  renderWelcomeLayouts('welcome-layouts', 'welcome-layout-note');
+}
+
+function showWelcomeGate() {
+  return new Promise((resolve) => {
+    welcomeResolve = resolve;
+    if (!welcomeDialog) { resolve({ mode: welcomeMode, layoutId: welcomeLayoutId || '2x2', bgRemove: welcomeBgRemove }); return; }
+    // Preselect from session (landing) or room default.
+    try {
+      welcomeLayoutId = sessionStorage.getItem('photobooth:layout') || welcomeLayoutId;
+      const savedMode = sessionStorage.getItem('photobooth:mode');
+      const urlMode = new URLSearchParams(window.location.search).get('mode');
+      const hasRoom = /^[A-Z2-9]{4,12}$/.test(roomId);
+      // Explicit URL mode wins. A room link is always duo. Saved solo only
+      // applies to bare room.html entries (no room code, no duo token flow).
+      if (urlMode === 'solo') welcomeMode = 'solo';
+      else if (urlMode === 'duo' || hasRoom) welcomeMode = 'duo';
+      else if (savedMode === 'solo' || savedMode === 'duo') welcomeMode = savedMode;
+      welcomeBgRemove = sessionStorage.getItem('photobooth:bgRemove') !== 'off';
+    } catch { /* private mode */ }
+    syncWelcomeModeUi();
+    welcomeDialog.classList.remove('hidden');
+    $('welcome-mode-solo')?.focus();
+  });
+}
+
+function confirmWelcome() {
+  welcomeDialog?.classList.add('hidden');
+  document.body.classList.remove('welcome-pending');
+  const bw = $('welcome-bg-toggle');
+  if (bw) welcomeBgRemove = bw.getAttribute('aria-pressed') !== 'false';
+  try {
+    sessionStorage.setItem('photobooth:mode', welcomeMode);
+    sessionStorage.setItem('photobooth:layout', welcomeLayoutId);
+    sessionStorage.setItem('photobooth:bgRemove', welcomeBgRemove ? 'on' : 'off');
+  } catch { /* private mode */ }
+  welcomeResolve?.({ mode: welcomeMode, layoutId: welcomeLayoutId, bgRemove: welcomeBgRemove });
+  welcomeResolve = null;
+}
+
+$('welcome-mode-solo')?.addEventListener('click', () => { welcomeMode = 'solo'; syncWelcomeModeUi(); });
+$('welcome-mode-duo')?.addEventListener('click', () => { welcomeMode = 'duo'; syncWelcomeModeUi(); });
+$('welcome-bg-toggle')?.addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const on = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? 'On' : 'Off';
+});
+$('welcome-continue')?.addEventListener('click', confirmWelcome);
+
+const stripEditorHint = $('strip-editor-hint'); // null after slim tab; kept for sync calls
 const stripEditorBtn = $('strip-editor-fab');
 const stripEditorPop = $('strip-editor');
 const stripEditorClose = $('strip-editor-close');
@@ -371,33 +499,47 @@ function hideError() {
 
 retryBtn?.addEventListener('click', () => window.location.reload());
 
-if (!isSupabaseConfigured()) {
-  showError('Not configured.');
-} else if (!/^[A-Z2-9]{4,12}$/.test(roomId)) {
-  showError('Bad room code. Back to lobby.');
-} else if (!passcode) {
-  showError('Locked. Open from lobby.');
-} else {
+// Welcome first. Nothing privileged runs before the user picks mode +
+// layout (and, for solo, the background-removal choice).
+showWelcomeGate().then((choice) => {
+  if (choice.mode === 'solo') {
+    // Solo needs no room, token, passcode, or Supabase. Local session only.
+    if (!soloRoomId) soloRoomId = randomSoloRoomId();
+    startSession(null, { solo: true, layoutId: choice.layoutId, bgRemove: choice.bgRemove !== false, soloCode: soloRoomId });
+    return;
+  }
+  if (!isSupabaseConfigured()) {
+    showError('Not configured.');
+    return;
+  }
+  if (!/^[A-Z2-9]{4,12}$/.test(roomId)) {
+    showError('Bad room code. Back to lobby.');
+    return;
+  }
+  if (!passcode) {
+    showError('Locked. Open from lobby.');
+    return;
+  }
   const token = sessionStorage.getItem(
     role === 'host' ? 'photobooth:hostToken' : 'photobooth:guestToken'
   );
   if (!token) {
     showError('Missing room key. Back to lobby.');
-  } else {
-    // The URL's ?role= is only a claim. The create/join API minted an
-    // opaque token for this browser; the server must confirm it before the
-    // camera opens or any signaling traffic starts.
-    authorizeRoom(token)
-      .then(() => {
-        hideError();
-        const roomWatcher = watchRoomRow();
-        startSession(roomWatcher);
-      })
-      .catch((err) => {
-        showError(err?.message || 'This booth is unavailable or the invite has expired.');
-      });
+    return;
   }
-}
+  // The URL's ?role= is only a claim. The create/join API minted an
+  // opaque token for this browser; the server must confirm it before the
+  // camera opens or any signaling traffic starts.
+  authorizeRoom(token)
+    .then(() => {
+      hideError();
+      const roomWatcher = watchRoomRow();
+      startSession(roomWatcher, { layoutId: choice.layoutId });
+    })
+    .catch((err) => {
+      showError(err?.message || 'This booth is unavailable or the invite has expired.');
+    });
+});
 
 async function authorizeRoom(token) {
   let res;
@@ -522,14 +664,18 @@ function ensureRemoteAudio(stream) {
   });
 }
 
-// 2x2 is the default: four frames, one tight strip. The rest trade frame count
-// for shape.
-const LAYOUTS = [
-  { id: '2x2', label: '2×2', cols: 2, rows: 2, shots: 4 },
-  { id: '3x2', label: '3×2', cols: 3, rows: 2, shots: 6 },
-  { id: '4x2', label: '4×2', cols: 4, rows: 2, shots: 8 },
-  { id: '4x1', label: '4×1', cols: 4, rows: 1, shots: 4 }
-];
+function randomSoloRoomId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let id = '';
+  for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  return id;
+}
+// Effective solo room id: URL ?room= (landing mints one) wins; else session.
+let soloRoomId = roomId || (() => { try { return sessionStorage.getItem('photobooth:soloRoom') || ''; } catch { return ''; } })();
+if (!soloRoomId && isSoloMode) {
+  soloRoomId = randomSoloRoomId();
+  try { sessionStorage.setItem('photobooth:soloRoom', soloRoomId); } catch { /* private mode */ }
+}
 
 const FIRST_COUNTDOWN_MS = 3000;
 const SHOT_COUNTDOWN_MS = 4000;
@@ -604,7 +750,10 @@ function armSegWatchdog() {
   }, 1000);
 }
 
-async function startSession(roomWatcher) {
+async function startSession(roomWatcher, opts = {}) {
+  const solo = Boolean(opts.solo);
+  const soloBgRemove = solo ? opts.bgRemove !== false : true; // duo always removes
+  const effectiveRoomId = solo ? (opts.soloCode || soloRoomId || roomId) : roomId;
   if (sessionStarting) return;
   sessionStarting = true;
 
@@ -624,39 +773,42 @@ async function startSession(roomWatcher) {
   }
 
   let serverOffset = 0;
-  try {
-    serverOffset = await fetchServerOffset(supabase);
-  } catch (err) {
-    console.warn('Could not sync the booth clock; using local time:', err);
+  let signalKey = null;
+  if (!solo) {
+    try {
+      serverOffset = await fetchServerOffset(supabase);
+    } catch (err) {
+      console.warn('Could not sync the booth clock; using local time:', err);
+    }
+    try {
+      signalKey = await deriveSignalKey(passcode, roomId);
+    } catch (err) {
+      sessionStarting = false;
+      showError('Browser too old for secure signaling.');
+      return;
+    }
+    // Presence is announced only after the camera works.
+    const joinedField = role === 'host' ? 'host_joined' : 'guest_joined';
+    supabase
+      .from('rooms')
+      .update({ [joinedField]: true })
+      .eq('id', roomId)
+      .then(({ error }) => {
+        if (error) console.warn('Could not mark presence:', error.message);
+      });
   }
-
-  let signalKey;
-  try {
-    signalKey = await deriveSignalKey(passcode, roomId);
-  } catch (err) {
-    sessionStarting = false;
-    showError('Browser too old for secure signaling.');
-    return;
-  }
-
-  // Presence is announced only after the camera works.
-  const joinedField = role === 'host' ? 'host_joined' : 'guest_joined';
-  supabase
-    .from('rooms')
-    .update({ [joinedField]: true })
-    .eq('id', roomId)
-    .then(({ error }) => {
-      if (error) console.warn('Could not mark presence:', error.message);
-    });
 
   statusEl.textContent = 'Starting camera…';
-  let segmenter;
-  try {
-    segmenter = await createSegmenter();
-  } catch (err) {
-    console.warn('Segmentation unavailable, showing raw camera:', err);
-    segmenter = null;
-    statusEl.textContent = 'No background removal. Raw camera.';
+  let segmenter = null;
+  let segDisabledByChoice = solo && !soloBgRemove;
+  if (!segDisabledByChoice) {
+    try {
+      segmenter = await createSegmenter();
+    } catch (err) {
+      console.warn('Segmentation unavailable, showing raw camera:', err);
+      segmenter = null;
+      statusEl.textContent = 'No background removal. Raw camera.';
+    }
   }
 
   hideError();
@@ -718,7 +870,9 @@ async function startSession(roomWatcher) {
 
   // ---- State -------------------------------------------------------------
   let iAmReady = false;
-  let selectedLayout = LAYOUTS[0];
+  const initialLayoutPool = solo ? SOLO_LAYOUTS : LAYOUTS;
+  let selectedLayout =
+    initialLayoutPool.find((l) => l.id === opts.layoutId) || initialLayoutPool[0];
   let lastRoom = null;
   let selectedIndices = [];
   let selectionTouched = false;
@@ -830,6 +984,27 @@ async function startSession(roomWatcher) {
 
   function renderParticipants(room = lastRenderedRoom) {
     ensureParticipantRows();
+    if (solo) {
+      const mine = partRows[role];
+      const theirs = partRows[otherRole];
+      if (mine && theirs) {
+        mine.li.classList.toggle('present', true);
+        mine.li.classList.toggle('ready', iAmReady);
+        mine.ready.innerHTML = iAmReady ? ICONS.check : '';
+        const muted = !micEnabled || !hasLiveMic(localStream);
+        mine.mic.innerHTML = hasLiveMic(localStream) ? micStateIcon(micEnabled) : ICONS.micOff;
+        mine.mic.classList.toggle('muted', muted);
+        mine.mic.classList.toggle('hidden', mine.mic.innerHTML === '');
+        theirs.li.classList.add('hidden');
+      }
+      const rMine = reviewPartRows[role];
+      const rTheirs = reviewPartRows[otherRole];
+      if (rMine && rTheirs) {
+        rMine.li.classList.toggle('present', true);
+        rTheirs.li.classList.add('hidden');
+      }
+      return;
+    }
     if (room) lastRenderedRoom = room;
     const presence = room
       ? { host: Boolean(room.host_joined), guest: Boolean(room.guest_joined) }
@@ -882,6 +1057,37 @@ async function startSession(roomWatcher) {
   });
   renderMicButton();
   renderParticipants();
+  // Solo background-removal toggle (duo never shows it: removal is mandatory).
+  const bgToggleBtn = $('bg-toggle-btn');
+  function syncBgToggle() {
+    if (!bgToggleBtn) return;
+    const on = !segDisabledByChoice && Boolean(segmenter);
+    bgToggleBtn.classList.toggle('hidden', !solo);
+    bgToggleBtn.setAttribute('aria-pressed', String(on));
+    bgToggleBtn.textContent = on ? 'Background removal on' : 'Background removal off';
+  }
+  bgToggleBtn?.addEventListener('click', async () => {
+    if (!solo) return;
+    if (segDisabledByChoice) {
+      try {
+        segmenter = await createSegmenter();
+      } catch (err) {
+        console.warn('Segmentation unavailable:', err);
+        segmenter = null;
+      }
+      segDisabledByChoice = false;
+      if (segmenter) { segState.setSegmenter(segmenter); armSegWatchdog(); }
+    } else {
+      segDisabledByChoice = true;
+      const old = segmenter;
+      segmenter = null;
+      segState.setSegmenter(null);
+      try { old?.close?.(); } catch {}
+      for (const slot of [slots.host, slots.guest]) { slot.lastMask = null; slot.lastSegAt = 0; }
+    }
+    syncBgToggle();
+  });
+  syncBgToggle();
   // review mic mirrors main mic (same stream/track toggle)
   reviewMicBtn?.addEventListener('click', () => micBtn?.click());
 
@@ -893,13 +1099,15 @@ async function startSession(roomWatcher) {
     markBackgroundPicker(bgPickerEl, id);
     sceneLabelEl.textContent = getBackgroundLabel(id);
     syncBackground(id);
-    supabase
-      .from('rooms')
-      .update({ background: id })
-      .eq('id', roomId)
-      .then(({ error }) => {
-        if (error) console.warn('Could not set the backdrop:', error.message);
-      });
+    if (!solo) {
+      supabase
+        .from('rooms')
+        .update({ background: id })
+        .eq('id', roomId)
+        .then(({ error }) => {
+          if (error) console.warn('Could not set the backdrop:', error.message);
+        });
+    }
   }
 
   let bgRequest = 0;
@@ -949,34 +1157,40 @@ async function startSession(roomWatcher) {
 
   function renderLayoutPicker(activeId) {
     layoutPickerEl.innerHTML = '';
-    for (const layout of LAYOUTS) {
+    const pool = solo ? SOLO_LAYOUTS : LAYOUTS;
+    for (const layout of pool) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'layout-tile' + (layout.id === activeId ? ' is-active' : '');
       btn.setAttribute('aria-pressed', String(layout.id === activeId));
       btn.innerHTML =
         `<span class="layout-diagram" style="grid-template-columns:repeat(${layout.cols},1fr)" aria-hidden="true">` +
-        '<span></span>'.repeat(layout.cols) +
+        '<span></span>'.repeat(layout.cols * layout.rows) +
         `</span><span class="layout-copy"><span class="layout-name">${layout.label}</span>` +
         `<span class="layout-shots">${layout.shots} frames</span></span>`;
       btn.addEventListener('click', () => {
         if (sessionActive || layout.id === selectedLayout.id) return;
         lastLayoutId = layout.id;
-        applyLayoutFromRoom(layout.id);
-        supabase
-          .from('rooms')
-          .update({ layout: layout.id })
-          .eq('id', roomId)
-          .then(({ error }) => {
-            if (error) console.warn('Could not set the layout:', error.message);
-          });
+        selectedLayout = layout;
+        syncOrientationVisibility();
+        renderLayoutPicker(layout.id);
+        if (!solo) {
+          supabase
+            .from('rooms')
+            .update({ layout: layout.id })
+            .eq('id', roomId)
+            .then(({ error }) => {
+              if (error) console.warn('Could not set the layout:', error.message);
+            });
+        }
       });
       layoutPickerEl.appendChild(btn);
     }
   }
 
   function applyLayoutFromRoom(layoutId) {
-    const found = LAYOUTS.find((l) => l.id === layoutId) || LAYOUTS[0];
+    if (solo) return; // solo layout is local-only, set at welcome/picker
+    const found = LAYOUTS.find((l) => l.id === layoutId) || selectedLayout;
     selectedLayout = found;
     syncOrientationVisibility();
     renderLayoutPicker(found.id);
@@ -1031,20 +1245,31 @@ async function startSession(roomWatcher) {
     const film = getFilmById(id);
     sharedFilmId = film.id;
     markFilmPicker(film.id);
-    supabase
-      .from('rooms')
-      .update({ film: film.id })
-      .eq('id', roomId)
-      .then(({ error }) => {
-        if (error) console.warn('Could not set the film:', error.message);
-      });
+    if (!solo) {
+      supabase
+        .from('rooms')
+        .update({ film: film.id })
+        .eq('id', roomId)
+        .then(({ error }) => {
+          if (error) console.warn('Could not set the film:', error.message);
+        });
+    }
     dataChannelManager?.sendJson({ type: 'film', filmId: film.id });
   }
 
   renderFilmPicker(sharedFilmId);
 
   // ---- Ready state -------------------------------------------------------
+  function updateSoloReadyUI() {
+    readyBtn.textContent = iAmReady ? 'Un-ready' : 'Ready';
+    readyBtn.classList.toggle('ready-active', iAmReady);
+    startBtn.classList.remove('hidden');
+    startBtn.disabled = !iAmReady || sessionActive || slots[role].isClose;
+    startBtn.title = iAmReady ? 'Start the countdown' : 'Press Ready first';
+  }
+
   function updateReadyUI(hostReady, guestReady) {
+    if (solo) { updateSoloReadyUI(); return; }
     const isHostReady = Boolean(hostReady);
     const isGuestReady = Boolean(guestReady);
     const bothReady = isHostReady && isGuestReady;
@@ -1086,7 +1311,13 @@ async function startSession(roomWatcher) {
 
   readyBtn.addEventListener('click', async () => {
     voice.resume();
-    if (sessionActive || slots[role].isClose || readyBtn.disabled) return;
+    if (sessionActive || slots[role].isClose) return;
+    if (solo) {
+      iAmReady = !iAmReady;
+      updateSoloReadyUI();
+      return;
+    }
+    if (readyBtn.disabled) return;
     readyBtn.disabled = true;
     readyBtn.setAttribute('aria-busy', 'true');
     const field = role === 'host' ? 'ready_host' : 'ready_guest';
@@ -1101,8 +1332,8 @@ async function startSession(roomWatcher) {
     }
   });
 
-  // ---- Room state --------------------------------------------------------
-  roomWatcher.setOnRoomUpdate((room) => {
+  // ---- Room state (duo only; solo has no room row) -----------------------
+  roomWatcher?.setOnRoomUpdate((room) => {
     if (!room) return;
     lastRoom = room;
 
@@ -1200,7 +1431,6 @@ async function startSession(roomWatcher) {
       } else if (msg.type === 'caption') {
         currentCaption = String(msg.caption || '').slice(0, 40);
         stripCaptionInput.value = currentCaption;
-        invalidateAfterglow();
         if (selectionConfirmed) scheduleStripPreview();
       } else if (msg.type === 'orientation') {
         if (STRIP_ORIENTATIONS.some((o) => o.id === msg.orientationId)) {
@@ -1289,12 +1519,19 @@ async function startSession(roomWatcher) {
     }
   };
 
-  setConnection('Camera on', false);
-  statusEl.textContent = role === 'host'
-    ? 'Waiting for guest…'
-    : 'Connecting to the host…';
+  if (solo) {
+    setConnection('Solo', true);
+    statusEl.textContent = 'Solo booth.';
+    $('invite-btn')?.classList.add('hidden');
+    $('room-chip')?.classList.add('hidden');
+  } else {
+    setConnection('Camera on', false);
+    statusEl.textContent = role === 'host'
+      ? 'Waiting for guest…'
+      : 'Connecting to the host…';
+  }
 
-  if (role === 'host') {
+  if (!solo && role === 'host') {
     hostConnect(supabase, roomId, localStream, remoteCallbacks, { signalKey })
       .then((dispose) => {
         connectionDispose = dispose;
@@ -1303,7 +1540,7 @@ async function startSession(roomWatcher) {
         console.error('Host connect failed:', err);
         showError(`Connection failed: ${err.message}`);
       });
-  } else {
+  } else if (!solo) {
     guestConnect(supabase, roomId, localStream, remoteCallbacks, { signalKey })
       .then((dispose) => {
         connectionDispose = dispose;
@@ -1321,12 +1558,17 @@ async function startSession(roomWatcher) {
       rafId = null;
     }
     connectionDispose?.();
-    roomWatcher.dispose();
+    roomWatcher?.dispose();
   });
 
   // ---- Capture -----------------------------------------------------------
   startBtn.addEventListener('click', async () => {
     voice.resume();
+    if (solo) {
+      if (sessionActive || !iAmReady) return;
+      beginPhotoboothSession(Date.now() + 400);
+      return;
+    }
     if (role !== 'host' || sessionActive) return;
     startBtn.disabled = true;
     startBtn.setAttribute('aria-busy', 'true');
@@ -1501,6 +1743,7 @@ async function startSession(roomWatcher) {
     if (runId !== captureRunId) return;
 
     framesReady = true;
+    updateSoloReadyUI();
     // Drop frozen masks captured during the countdown stall: if a slot's
     // mask is older than the session, force re-acquisition in review
     // instead of compositing an empty mask (invisible face).
@@ -1512,7 +1755,7 @@ async function startSession(roomWatcher) {
     }
     showReviewScreen();
     maybeAutoSelect();
-    if (role === 'host') sendCanonicalFrames();
+    if (!solo && role === 'host') sendCanonicalFrames();
   }
 
   async function sendCanonicalFrames() {
@@ -1765,7 +2008,6 @@ async function startSession(roomWatcher) {
   stripCaptionInput.addEventListener('input', () => {
     currentCaption = stripCaptionInput.value;
     dataChannelManager?.sendJson({ type: 'caption', caption: currentCaption });
-    invalidateAfterglow();
     clearTimeout(captionDebounceTimer);
     captionDebounceTimer = setTimeout(scheduleStripPreview, 260);
   });
@@ -1830,129 +2072,6 @@ async function startSession(roomWatcher) {
       }, 'image/png');
     } finally {
       downloadStripBtn.disabled = false;
-    }
-  });
-
-  // ---- Afterglow ---------------------------------------------------------
-  let afterglowHtml = '';
-  let afterglowKey = '';
-  let afterglowBuilding = null;
-
-  function currentAfterglowKey() {
-    return `${selectedIndices.join(',')}|${currentCaption}|${roomId}`;
-  }
-
-  function invalidateAfterglow() {
-    afterglowHtml = '';
-    afterglowKey = '';
-  }
-
-  function selectedFrameBlobs() {
-    return selectedIndices.map((idx) => capturedFrames[idx]).filter(Boolean);
-  }
-
-  async function ensureAfterglow() {
-    const frames = selectedFrameBlobs();
-    if (frames.length === 0) throw new Error('No frames selected.');
-    const key = currentAfterglowKey();
-    if (afterglowHtml && afterglowKey === key) return afterglowHtml;
-    if (afterglowBuilding) return afterglowBuilding;
-    afterglowBuilding = buildAfterglowHtml({
-      frames,
-      caption: currentCaption,
-      roomCode: roomId
-    })
-      .then((html) => {
-        afterglowHtml = html;
-        afterglowKey = key;
-        return html;
-      })
-      .finally(() => {
-        afterglowBuilding = null;
-      });
-    return afterglowBuilding;
-  }
-
-  let previewCleanup = null;
-  let modalReturnFocus = null;
-
-  function openAfterglow() {
-    if (!afterglowModal) return;
-    const frames = selectedFrameBlobs();
-    if (frames.length === 0) {
-      if (afterglowNote) afterglowNote.textContent = 'Select at least one photo.';
-      return;
-    }
-
-    modalReturnFocus = document.activeElement;
-    afterglowModal.classList.remove('hidden');
-    afterglowPreview.innerHTML = '';
-    afterglowDownloadBtn.disabled = false;
-    if (afterglowNote) afterglowNote.textContent = 'Single file. Works offline.';
-    document.body.style.overflow = 'hidden';
-    afterglowCloseBtn?.focus();
-
-    try {
-      previewCleanup?.();
-      previewCleanup = mountAfterglowPreview(afterglowPreview, {
-        frames,
-        caption: currentCaption,
-        roomCode: roomId
-      });
-    } catch (err) {
-      console.warn('Afterglow preview failed:', err);
-      previewCleanup = null;
-      afterglowPreview.textContent = 'Afterglow failed here.';
-      afterglowDownloadBtn.disabled = true;
-    }
-  }
-
-  function closeAfterglow() {
-    if (!afterglowModal || afterglowModal.classList.contains('hidden')) return;
-    previewCleanup?.();
-    previewCleanup = null;
-    afterglowModal.classList.add('hidden');
-    afterglowPreview.innerHTML = '';
-    document.body.style.overflow = '';
-    modalReturnFocus?.focus?.();
-  }
-
-  afterglowBtn?.addEventListener('click', openAfterglow);
-  afterglowCloseBtn?.addEventListener('click', closeAfterglow);
-  afterglowModal?.addEventListener('click', (event) => {
-    if (event.target === afterglowModal) closeAfterglow();
-  });
-  afterglowModal?.addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab') return;
-    const focusable = Array.from(
-      afterglowModal.querySelectorAll('button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  });
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeAfterglow();
-  });
-  afterglowDownloadBtn?.addEventListener('click', async () => {
-    afterglowDownloadBtn.disabled = true;
-    if (afterglowNote) afterglowNote.textContent = 'Building…';
-    try {
-      const html = await ensureAfterglow();
-      downloadBlob(new Blob([html], { type: 'text/html' }), `two-shot-afterglow-${roomId}-${Date.now()}.html`);
-      if (afterglowNote) afterglowNote.textContent = 'Saved.';
-    } catch (err) {
-      console.warn('Afterglow download failed:', err);
-      if (afterglowNote) afterglowNote.textContent = 'Build failed. Retry.';
-    } finally {
-      afterglowDownloadBtn.disabled = false;
     }
   });
 
@@ -2044,13 +2163,12 @@ async function startSession(roomWatcher) {
     for (const url of thumbUrlCache.values()) URL.revokeObjectURL(url);
     thumbUrlCache.clear();
     clearStripBitmaps();
-    invalidateAfterglow();
-    closeAfterglow();
     recapNoteEl.textContent = '';
     updateReadyUI(lastRoom?.ready_host, lastRoom?.ready_guest);
   }
 
   async function requestRetake() {
+    if (solo) { returnToStage(); updateSoloReadyUI(); return; }
     dataChannelManager?.sendJson({ type: 'retake' });
     const field = role === 'host' ? 'ready_host' : 'ready_guest';
     await supabase
@@ -2106,6 +2224,7 @@ async function startSession(roomWatcher) {
   }
 
   function trySegment() {
+    if (segDisabledByChoice) return;
     if (!previewActive || document.hidden || segBusy || shutterBusy || !segmenter) return;
     const now = performance.now();
     const candidates = [slots.host, slots.guest].filter(
@@ -2188,7 +2307,7 @@ async function startSession(roomWatcher) {
     while (performance.now() - start < timeoutMs) {
       const fresh = wanted.every((sl) => sl.lastMask && performance.now() - (sl.lastSegAt || 0) < 900);
       if (fresh) return true;
-      if (!segmenter) return false; // dead segmenter: raw fallback immediately
+      if (segDisabledByChoice || !segmenter) return false; // off/dead: raw fallback now
       await new Promise((r) => setTimeout(r, 60));
     }
     return wanted.every((sl) => sl.lastMask);
@@ -2204,7 +2323,7 @@ async function startSession(roomWatcher) {
   }
 
   function usableMask(slot) {
-    if (!segmenter) return null;
+    if (segDisabledByChoice || !segmenter) return null;
     const m = slot.lastMask;
     if (!m?.data || m.data.length === 0) return null;
     // Dead-graph masks are empty (mean ~0): compositing them erases the
