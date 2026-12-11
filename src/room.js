@@ -193,9 +193,10 @@ function positionStripEditor() {
   const btn = stripEditorBtn.getBoundingClientRect();
   const pop = stripEditorPop.getBoundingClientRect();
   const margin = 12;
-  // FAB sits bottom-right: popover opens above it, right-aligned.
-  let left = btn.right - pop.width;
-  let top = btn.top - pop.height - 8;
+  // Tab sits at the right edge, vertically centered: popover opens to
+  // its left, vertically centered with the tab.
+  let left = btn.left - pop.width - 8;
+  let top = btn.top + btn.height / 2 - pop.height / 2;
   left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
   if (top < margin) top = Math.min(btn.bottom + 8, window.innerHeight - pop.height - margin);
   stripEditorPop.style.left = `${Math.round(left)}px`;
@@ -1435,6 +1436,11 @@ async function startSession(roomWatcher) {
         const clipPromise = slotRecorder ? slotRecorder.stop() : Promise.resolve(null);
         const blobPromise = (async () => {
           try {
+            // Fresh mask for THIS instant: after a context loss the live
+            // mask can be null/stale, and compositing with it erased faces
+            // in the downloaded strip. Wait briefly for a fresh mask;
+            // fall back to raw capture (never an empty-face composite).
+            await waitForFreshMasks(1200);
             const hi = document.createElement('canvas');
             const hiComp = createCompositor(hi, 1920, 1080, false);
             hiComp.setBackground(currentBackground);
@@ -2160,6 +2166,20 @@ async function startSession(roomWatcher) {
       });
   }
 
+  // Wait (bounded) until both live slots have a mask fresher than the
+  // shutter moment. Polls the render loop's results; never hangs capture.
+  async function waitForFreshMasks(timeoutMs = 1200) {
+    const start = performance.now();
+    const wanted = [slots.host, slots.guest].filter((sl) => sl.video && sl.video.readyState >= 2);
+    while (performance.now() - start < timeoutMs) {
+      const fresh = wanted.every((sl) => sl.lastMask && performance.now() - (sl.lastSegAt || 0) < 900);
+      if (fresh) return true;
+      if (!segmenter) return false; // dead segmenter: raw fallback immediately
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return wanted.every((sl) => sl.lastMask);
+  }
+
   function refinedEntries() {
     return buildEntries().map((entry) => {
       const m = entry.mask;
@@ -2167,6 +2187,26 @@ async function startSession(roomWatcher) {
       const refined = refineMask(m.data, m.width, m.height);
       return { ...entry, mask: { ...m, data: refined.data, pixels: null } };
     });
+  }
+
+  function usableMask(slot) {
+    if (!segmenter) return null;
+    const m = slot.lastMask;
+    if (!m?.data || m.data.length === 0) return null;
+    // Dead-graph masks are empty (mean ~0): compositing them erases the
+    // person entirely ("background remover stopped recognizing faces" in
+    // downloads). Raw feed beats an invisible cutout.
+    let sum = 0;
+    const step = Math.max(1, Math.floor(m.data.length / 256));
+    let n = 0;
+    for (let i = 0; i < m.data.length; i += step) { sum += m.data[i]; n++; }
+    const mean = n ? sum / n : 0;
+    if (mean < 0.02) {
+      slot.lastSegAt = 0; // force re-acquisition next frame
+      return null;
+    }
+    if (performance.now() - (slot.lastSegAt || 0) > 4000) return null; // stale
+    return m;
   }
 
   function buildEntries() {
@@ -2180,7 +2220,7 @@ async function startSession(roomWatcher) {
         source: video,
         sourceW: video.videoWidth,
         sourceH: video.videoHeight,
-        mask: segmenter ? slot.lastMask : null,
+        mask: usableMask(slot),
         filmId,
         cssFilter: getFilmById(filmId).filter
       });

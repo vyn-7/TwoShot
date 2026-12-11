@@ -193,13 +193,15 @@ export function computeStripGeometry(count, layoutDescriptor) {
   };
 }
 
+export const STRIP_SITE_URL = 'two-shot-photobooth.vercel.app';
+
 export function stripFooterText(caption = '') {
   const dateStr = new Date().toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
   });
-  return caption.trim() || `ONLINE PHOTOBOOTH • ${dateStr}`;
+  return caption.trim() || `${STRIP_SITE_URL} • ${dateStr}`;
 }
 
 /**
@@ -224,14 +226,19 @@ export async function renderPhotoStrip({
   const count = validImages.length;
   if (count === 0) throw new Error('No photos to render');
 
-  // Orientation wins over grid layout: picking Vertical must produce a
-  // tall single-column strip even when the room layout is a 2x2 grid.
+  // Layout geometry wins. Orientation only decides the shape for the
+  // grid-free strip layouts; a 2x2 room must render 2 over 2, a 4x1
+  // room one row of four. (Previously orientation forced every room
+  // into a single column/row, making 2x2 and 4x1 identical.)
+  const layoutDescriptor = getLayoutDescriptor(layoutType);
   const effectiveLayout =
-    orientation === 'horizontal'
-      ? { id: 'horizontal', cols: 0, rows: 1 }
-      : orientation === 'vertical'
-        ? { id: 'vertical', cols: 1, rows: 0 }
-        : layoutType;
+    layoutDescriptor.cols > 1 || layoutDescriptor.rows > 1
+      ? layoutType
+      : orientation === 'horizontal'
+        ? { id: 'horizontal', cols: 0, rows: 1 }
+        : orientation === 'vertical'
+          ? { id: 'vertical', cols: 1, rows: 0 }
+          : layoutType;
   const geometry = computeStripGeometry(count, effectiveLayout);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');

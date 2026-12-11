@@ -260,11 +260,11 @@
 
     <!-- Paper & shape: fixed corner launcher. Zero layout space, so the
          strip preview (esp. horizontal) keeps the full finish width. -->
-    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Paper and shape">
+    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Paper, shape and caption">
+      <svg class="icon strip-editor-fab-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 6.5 3 3"/></svg>
       <span class="strip-editor-fab-label">Paper &amp; shape</span>
       <span class="strip-editor-fab-hint" id="strip-editor-hint">Classic · Vertical</span>
-      <svg class="icon strip-editor-fab-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
     <div id="strip-editor" class="strip-editor-pop hidden" role="dialog" aria-label="Strip paper and shape">
       <div class="strip-editor-pop-head">
@@ -277,6 +277,10 @@
       <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Strip theme"></div>
       <h3 class="grouplabel" id="orientation-label">Shape</h3>
       <div id="strip-orientation-picker" class="choices" role="group" aria-labelledby="orientation-label"></div>
+      <div class="caption-field">
+        <label for="strip-caption-input">Caption</label>
+        <input id="strip-caption-input" type="text" placeholder="Add a caption (optional)" maxlength="40" />
+      </div>
     </div>
 
     <!-- Afterglow: a self-contained keepsake that develops under the cursor. -->

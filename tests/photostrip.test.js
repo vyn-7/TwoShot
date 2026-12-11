@@ -55,6 +55,29 @@ test('horizontal layouts keep every frame on one row with a real gutter', () => 
   }
 });
 
+test('2x2 renders two over two, distinct from 4x1 one row', () => {
+  const g22 = computeStripGeometry(4, '2x2');
+  assert.equal(new Set(g22.cells.map((c) => c.x)).size, 2);
+  assert.equal(new Set(g22.cells.map((c) => c.y)).size, 2);
+  // 2x2 order: top-left, top-right, bottom-left, bottom-right
+  assert.ok(g22.cells[2].y > g22.cells[0].y && g22.cells[2].x === g22.cells[0].x);
+  assertNoCellCollisions(g22);
+
+  const g41 = computeStripGeometry(4, '4x1');
+  assert.equal(new Set(g41.cells.map((c) => c.x)).size, 4);
+  assert.equal(new Set(g41.cells.map((c) => c.y)).size, 1);
+  assert.notEqual(g22.canvasW, g41.canvasW);
+  assert.notEqual(g22.canvasH, g41.canvasH);
+});
+
+test('strip footer shows the site URL, not ONLINE PHOTOBOOTH', async () => {
+  const { stripFooterText, STRIP_SITE_URL } = await import('../src/photostrip.js');
+  assert.equal(STRIP_SITE_URL, 'two-shot-photobooth.vercel.app');
+  assert.ok(stripFooterText('').startsWith('two-shot-photobooth.vercel.app'));
+  assert.ok(!stripFooterText('').includes('ONLINE PHOTOBOOTH'));
+  assert.equal(stripFooterText('  My caption  '), 'My caption');
+});
+
 test('unknown layout ids fall back safely to a vertical strip', () => {
   assert.equal(getLayoutDescriptor('does-not-exist').id, 'vertical');
   assert.equal(computeStripGeometry(2, 'does-not-exist').cells.length, 2);
