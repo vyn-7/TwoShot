@@ -2731,6 +2731,14 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   display: block;
 }
 
+/* Boot owns the screen: the real shell (incl. desktop Scene panel) stays
+   hidden until the skeleton clears. .hidden alone loses to the >=1100px
+   grid/sticky rules, so this guard wins on specificity + order. */
+body:has(#boot-screen:not(.hidden)) .room-shell,
+body:has(#boot-screen:not(.hidden)) .scene-scrim {
+  display: none !important;
+}
+
 .boot-shell {
   width: 100%;
 }
