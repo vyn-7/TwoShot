@@ -54,7 +54,9 @@ const LAYOUTS = [
   { id: '1x4', label: '1×4', cols: 1, rows: 4, shots: 4 },
   { id: '3x2', label: '3×2', cols: 3, rows: 2, shots: 6 },
   { id: '4x2', label: '4×2', cols: 4, rows: 2, shots: 8 },
-  { id: '3x3', label: '3×3', cols: 3, rows: 3, shots: 9 }
+  { id: '3x3', label: '3×3', cols: 3, rows: 3, shots: 9 },
+  { id: '2x3', label: '2×3', cols: 2, rows: 3, shots: 6 },
+  { id: '2x4', label: '2×4', cols: 2, rows: 4, shots: 8 }
 ];
 const SOLO_LAYOUTS = LAYOUTS; // alias: identical choices in both modes
 const DEFAULT_LAYOUT_ID = '4x1';

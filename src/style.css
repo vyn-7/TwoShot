@@ -3292,8 +3292,11 @@ body.welcome-pending #boot-screen {
 
 .welcome-card {
   width: min(94vw, 30rem);
+  height: min(92dvh, fit-content);
   max-height: 92dvh;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -3372,6 +3375,19 @@ body.welcome-pending #boot-screen {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.55rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.15rem;
+  margin: -0.15rem;
+}
+
+/* Sticky footer: Continue always carries top margin and stays visible
+   while only the layout grid scrolls on short screens. */
+.welcome-continue-row {
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  flex: none;
 }
 
 .welcome-tile {

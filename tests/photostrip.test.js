@@ -32,7 +32,7 @@ test('STRIP_THEMES has required color themes and defaults', () => {
 
 test('frame layout choices include grids and single-column strips', () => {
   const ids = STRIP_FRAME_LAYOUTS.map((item) => item.id);
-  for (const id of ['4x1', '2x2', '1x4', '3x2', '4x2', '3x3']) {
+  for (const id of ['4x1', '2x2', '1x4', '3x2', '4x2', '3x3', '2x3', '2x4']) {
     assert.ok(ids.includes(id), `missing frame layout ${id}`);
   }
   assert.ok(!ids.includes('vertical'));
@@ -137,4 +137,17 @@ test('1x4 renders one column of four, distinct from 4x1', () => {
   assert.equal(new Set(g14.cells.map((c) => c.y)).size, 4);
   assert.ok(g14.canvasH > g14.canvasW, '1x4 must be portrait');
   assertNoCellCollisions(g14);
+});
+
+test('2x3 and 2x4 render distinct tall grids', () => {
+  const g23 = computeStripGeometry(6, '2x3');
+  assert.equal(new Set(g23.cells.map((c) => c.x)).size, 2);
+  assert.equal(new Set(g23.cells.map((c) => c.y)).size, 3);
+  assertNoCellCollisions(g23);
+  const g24 = computeStripGeometry(8, '2x4');
+  assert.equal(new Set(g24.cells.map((c) => c.x)).size, 2);
+  assert.equal(new Set(g24.cells.map((c) => c.y)).size, 4);
+  assert.ok(g24.canvasH > g24.canvasW, '2x4 must be portrait');
+  assertNoCellCollisions(g24);
+  assert.notEqual(g23.canvasH, g24.canvasH);
 });

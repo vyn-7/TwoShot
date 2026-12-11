@@ -25,7 +25,9 @@ export const STRIP_FRAME_LAYOUTS = [
   { id: '1x4', label: '1×4' },
   { id: '3x2', label: '3×2' },
   { id: '4x2', label: '4×2' },
-  { id: '3x3', label: '3×3' }
+  { id: '3x3', label: '3×3' },
+  { id: '2x3', label: '2×3' },
+  { id: '2x4', label: '2×4' }
 ];
 
 export async function resolveDrawable(item) {
@@ -85,6 +87,8 @@ export function drawCoverInto(ctx, img, cell) {
 // 'grid' split with specific shapes matching the user's selected layout.
 export const LAYOUT_GEOMETRIES = {
   '3x3': { cols: 3, rows: 3 },
+  '2x3': { cols: 2, rows: 3 },
+  '2x4': { cols: 2, rows: 4 },
   '4x2': { cols: 4, rows: 2 },
   '3x2': { cols: 3, rows: 2 },
   '2x2': { cols: 2, rows: 2 },
