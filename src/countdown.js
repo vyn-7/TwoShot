@@ -37,6 +37,11 @@ export function startCountdown(startAtMs, onTick, serverOffset = 0) {
       cancelled = true;
       if (lastReported !== 0) {
         lastReported = 0;
+        // Synchronous final tick: callers that cancel inside onTick(0)
+        // would touch a handle startCountdown has not returned yet
+        // (it returns after the first tick). Signal completion via the
+        // return value instead — see room.js: resolve on remaining===0
+        // without cancelling.
         onTick(0);
       }
       return;

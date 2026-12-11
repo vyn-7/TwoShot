@@ -1411,7 +1411,10 @@ async function startSession(roomWatcher) {
                 countdownNumber.offsetHeight; // reflow
                 countdownNumber.style.animation = '';
               } else {
-                handle.cancel();
+                // No handle.cancel() here: startCountdown ticks
+                // synchronously once, before returning the handle, so
+                // `handle` is still in TDZ on that first tick. The
+                // countdown self-cancels at zero; just resolve.
                 resolve();
               }
             },

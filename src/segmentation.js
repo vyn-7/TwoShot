@@ -33,7 +33,25 @@ export async function createSegmenter({ preferGpu = true } = {}) {
   });
   if (preferGpu && hasUsableWebGL()) {
     try {
-      return await ImageSegmenter.createFromOptions(vision, options('GPU'));
+      const gpuSeg = await ImageSegmenter.createFromOptions(vision, options('GPU'));
+      // Cheap liveness check: some drivers pass creation then lose the
+      // context on first use. Segment a 2x2 blank canvas once; if the
+      // callback never fires within 3s, drop to CPU immediately instead
+      // of waiting for the room watchdog.
+      const alive = await new Promise((resolve) => {
+        const probe = document.createElement('canvas');
+        probe.width = 2; probe.height = 2;
+        let done = false;
+        const timer = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 3000);
+        try {
+          gpuSeg.segmentForVideo(probe, performance.now(), () => {
+            if (!done) { done = true; clearTimeout(timer); resolve(true); }
+          });
+        } catch { if (!done) { done = true; clearTimeout(timer); resolve(false); } }
+      });
+      if (alive) return gpuSeg;
+      console.warn('GPU segmenter unresponsive on probe, falling back to CPU.');
+      try { gpuSeg.close?.(); } catch {}
     } catch (err) {
       console.warn('GPU segmenter failed, falling back to CPU:', err?.message);
     }
