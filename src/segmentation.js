@@ -128,3 +128,50 @@ export function getMaskDebug() {
     maskCount: lastMaskCount
   };
 }
+
+// Capture-time refinement. The live loop runs at 384px with temporal
+// smoothing for speed; a still deserves one clean pass at full mask
+// resolution: drop low-confidence fringe, de-speckle isolated pixels,
+// and close 1px holes so no background halo survives into the strip.
+// Pure function on the confidence array; caller owns the result.
+export function refineMask(data, width, height) {
+  const n = width * height;
+  const out = new Float32Array(n);
+  // 1) threshold + soft band: below 0.18 out, above 0.55 solid, between kept
+  //    as-is so edges stay feathered instead of stair-stepped.
+  for (let i = 0; i < n; i++) {
+    const v = data[i] ?? 0;
+    out[i] = v < 0.18 ? 0 : v > 0.55 ? 1 : v;
+  }
+  // 2) de-speckle: isolated foreground pixel with no foreground neighbour dies.
+  const src = Float32Array.from(out);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (src[i] <= 0) continue;
+      let nb = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const xx = x + dx; const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+          if (src[yy * width + xx] > 0.4) nb++;
+        }
+      }
+      if (nb === 0) out[i] = 0;
+    }
+  }
+  // 3) close 1px holes: background pixel fully surrounded by foreground fills.
+  const src2 = Float32Array.from(out);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      if (src2[i] > 0) continue;
+      const allFg =
+        src2[i - 1] > 0.5 && src2[i + 1] > 0.5 &&
+        src2[i - width] > 0.5 && src2[i + width] > 0.5;
+      if (allFg) out[i] = 1;
+    }
+  }
+  return { data: out, width, height };
+}

@@ -146,11 +146,11 @@ export function computeStripGeometry(count, layoutDescriptor) {
 
   // Horizontal strip (single row, landscape orientation)
   if (isHorizontal) {
-    const photoW = 480;
-    const photoH = 270; // 16:9 ratio
-    const padding = 50;
-    const gap = 32;
-    const footerH = 110;
+    const photoW = 640;
+    const photoH = 360; // 16:9 ratio
+    const padding = 44;
+    const gap = 28;
+    const footerH = 100;
     const canvasW = padding * 2 + count * photoW + (count - 1) * gap;
     const canvasH = padding * 2 + photoH + footerH;
     const cells = [];
@@ -171,11 +171,11 @@ export function computeStripGeometry(count, layoutDescriptor) {
   // Default: vertical photo strip (single column, tall canvas).
   // Width-driven like a real booth strip: fixed narrow canvas, frames
   // stack by height so the result is unmistakably portrait for any count.
-  const photoW = 640;
-  const photoH = 400;
-  const padding = 36;
-  const gap = 28;
-  const footerH = 110;
+  const photoW = 560;
+  const photoH = 350;
+  const padding = 32;
+  const gap = 24;
+  const footerH = 96;
   const canvasW = padding * 2 + photoW;
   const canvasH = padding * 2 + count * photoH + (count - 1) * gap + footerH;
   const cells = [];

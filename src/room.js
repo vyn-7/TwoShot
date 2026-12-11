@@ -8,7 +8,8 @@ import {
 import {
   computeBlendAlpha,
   createSegmenter,
-  extractPersonMask
+  extractPersonMask,
+  refineMask
 } from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
 import { computeProximity } from './proximity.js';
@@ -676,20 +677,26 @@ async function startSession(roomWatcher) {
   }
 
   function renderMicButton() {
+    const buttons = [micBtn, reviewMicBtn].filter(Boolean);
     if (!hasLiveMic(localStream)) {
-      micBtn.disabled = true;
-      micBtn.innerHTML = `${ICONS.micOff}<span>No microphone</span>`;
-      micBtn.title = 'No mic. Camera still works.';
-      micBtn.setAttribute('aria-label', 'No microphone available');
-      micBtn.setAttribute('aria-pressed', 'false');
+      for (const btn of buttons) {
+        btn.disabled = true;
+        btn.innerHTML = `${ICONS.micOff}<span>No microphone</span>`;
+        btn.title = 'No mic. Camera still works.';
+        btn.setAttribute('aria-label', 'No microphone available');
+        btn.setAttribute('aria-pressed', 'false');
+        btn.classList.remove('muted');
+      }
       return;
     }
-    micBtn.disabled = false;
-    micBtn.innerHTML = `${micStateIcon(micEnabled)}<span>${micEnabled ? 'Mute' : 'Unmute'}</span>`;
-    micBtn.title = micEnabled ? 'Turn your microphone off' : 'Turn your microphone on';
-    micBtn.setAttribute('aria-label', micEnabled ? 'Mute microphone' : 'Unmute microphone');
-    micBtn.setAttribute('aria-pressed', String(micEnabled));
-    micBtn.classList.toggle('muted', !micEnabled);
+    for (const btn of buttons) {
+      btn.disabled = false;
+      btn.innerHTML = `${micStateIcon(micEnabled)}<span>${micEnabled ? 'Mute' : 'Unmute'}</span>`;
+      btn.title = micEnabled ? 'Turn your microphone off' : 'Turn your microphone on';
+      btn.setAttribute('aria-label', micEnabled ? 'Mute microphone' : 'Unmute microphone');
+      btn.setAttribute('aria-pressed', String(micEnabled));
+      btn.classList.toggle('muted', !micEnabled);
+    }
   }
 
   function renderParticipants(room = lastRenderedRoom) {
@@ -715,6 +722,11 @@ async function startSession(roomWatcher) {
       const isReady = readiness[key];
       row.li.classList.toggle('ready', isReady);
       row.ready.innerHTML = isReady ? ICONS.check : '';
+      // Review dock: no ready state. Mic/presence only, so people can talk
+      // while choosing photos without stale ready badges.
+      const inReview = row.li.closest('#review-participants') !== null;
+      row.ready.classList.toggle('hidden', inReview);
+      if (inReview) row.li.classList.remove('ready');
       const own = key === role;
       let micHtml = '';
       let muted = false;
@@ -1288,7 +1300,7 @@ async function startSession(roomWatcher) {
             const hiComp = createCompositor(hi, 1920, 1080, false);
             hiComp.setBackground(currentBackground);
             hiComp.setLayout(compositor.getLayout());
-            hiComp.render(buildEntries());
+            hiComp.render(refinedEntries());
             return await new Promise((resolve) => hi.toBlob(resolve, 'image/jpeg', 0.95));
           } catch {
             return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
@@ -1608,6 +1620,7 @@ async function startSession(roomWatcher) {
       const ctx = stripCanvas.getContext('2d');
       ctx.drawImage(rendered, 0, 0);
       stripCanvas.setAttribute('aria-label', `Photo strip with ${selectedBlobs.length} frames`);
+      stripCanvas.dataset.wide = rendered.width > rendered.height ? 'true' : 'false';
       stripPreviewDirty = false;
     } catch (err) {
       console.warn('Failed to render the strip preview:', err);
@@ -1949,6 +1962,15 @@ async function startSession(roomWatcher) {
     }
   }
 
+  function refinedEntries() {
+    return buildEntries().map((entry) => {
+      const m = entry.mask;
+      if (!m?.data) return entry;
+      const refined = refineMask(m.data, m.width, m.height);
+      return { ...entry, mask: { ...m, data: refined.data, pixels: null } };
+    });
+  }
+
   function buildEntries() {
     const entries = [];
     for (const slot of [slots.host, slots.guest]) {
@@ -1974,8 +1996,11 @@ async function startSession(roomWatcher) {
     lastVoiceTick = now;
     voice.resume();
     for (const key of ['host', 'guest']) {
-      const row = partRows[key];
-      if (row) row.li.classList.toggle('speaking', voice.speaking(key, now));
+      const speaking = voice.speaking(key, now);
+      for (const rows of [partRows, reviewPartRows]) {
+        const row = rows[key];
+        if (row) row.li.classList.toggle('speaking', speaking);
+      }
     }
   }
 
