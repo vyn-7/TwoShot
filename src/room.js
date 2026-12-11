@@ -181,6 +181,58 @@ inviteDialog?.addEventListener('click', (e) => {
   if (e.target === inviteDialog) hideInviteDialog();
 });
 
+const stripEditorHint = $('strip-editor-hint');
+const stripEditorBtn = $('strip-editor-btn');
+const stripEditorPop = $('strip-editor');
+const stripEditorClose = $('strip-editor-close');
+let stripEditorOpen = false;
+
+function positionStripEditor() {
+  if (!stripEditorPop || !stripEditorBtn || !stripEditorOpen) return;
+  const btn = stripEditorBtn.getBoundingClientRect();
+  const pop = stripEditorPop.getBoundingClientRect();
+  const margin = 12;
+  let left = btn.left;
+  let top = btn.bottom + 8;
+  // keep inside viewport (corner popover, never off-screen)
+  left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
+  if (top + pop.height > window.innerHeight - margin) top = Math.max(margin, btn.top - pop.height - 8);
+  stripEditorPop.style.left = `${Math.round(left)}px`;
+  stripEditorPop.style.top = `${Math.round(top)}px`;
+}
+
+function setStripEditorOpen(open) {
+  stripEditorOpen = open;
+  stripEditorPop?.classList.toggle('hidden', !open);
+  stripEditorBtn?.setAttribute('aria-expanded', String(open));
+  if (open) {
+    positionStripEditor();
+    requestAnimationFrame(positionStripEditor);
+    stripEditorClose?.focus();
+  }
+}
+
+stripEditorBtn?.addEventListener('click', () => setStripEditorOpen(!stripEditorOpen));
+stripEditorClose?.addEventListener('click', () => {
+  setStripEditorOpen(false);
+  stripEditorBtn?.focus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && stripEditorOpen) {
+    setStripEditorOpen(false);
+    stripEditorBtn?.focus();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!stripEditorOpen) return;
+  if (stripEditorPop?.contains(e.target)) return;
+  if (stripEditorBtn?.contains(e.target)) return;
+  setStripEditorOpen(false);
+});
+window.addEventListener('resize', positionStripEditor);
+window.addEventListener('scroll', positionStripEditor, { passive: true });
+
+
 async function copyInvite() {
   const text = inviteText();
   const btn = $('invite-btn');
@@ -1561,7 +1613,7 @@ async function startSession(roomWatcher) {
     updateBurstSelection();
   });
 
-  const stripEditorHint = $('strip-editor-hint');
+
   function syncStripEditorHint() {
     if (!stripEditorHint) return;
     const theme = STRIP_THEMES.find((t) => t.id === currentThemeId);
