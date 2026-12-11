@@ -4,14 +4,41 @@ const WASM_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
 const SELFIE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 
-export async function createSegmenter() {
+// A WebGL context that survives is a hard prerequisite: MediaPipe's GPU
+// delegate binds one GL context for the graph's whole lifetime, and a lost
+// context (your CONTEXT_LOST_WEBGL logs) kills inference permanently —
+// rebuilding the graph on the dead context just re-creates a corpse.
+// Preflight with a throwaway context so a bad GPU/driver combo falls back
+// to CPU before anything breaks, and callers can rebuild on a fresh one.
+export function hasUsableWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return false;
+    const lost = gl.isContextLost?.() ?? false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return !lost;
+  } catch {
+    return false;
+  }
+}
+
+export async function createSegmenter({ preferGpu = true } = {}) {
   const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-  return ImageSegmenter.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: SELFIE_MODEL },
+  const options = (delegate) => ({
+    baseOptions: { modelAssetPath: SELFIE_MODEL, delegate },
     runningMode: 'VIDEO',
     outputCategoryMask: false,
     outputConfidenceMasks: true
   });
+  if (preferGpu && hasUsableWebGL()) {
+    try {
+      return await ImageSegmenter.createFromOptions(vision, options('GPU'));
+    } catch (err) {
+      console.warn('GPU segmenter failed, falling back to CPU:', err?.message);
+    }
+  }
+  return ImageSegmenter.createFromOptions(vision, options('CPU'));
 }
 
 // Mean confidence of a mask — the person mask is normally the sparser

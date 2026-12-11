@@ -545,7 +545,26 @@ let shutterBusy = false;
 let segWatchdogTimer = null;
 let segStuckSince = 0;
 let segRecoveries = 0;
-let segState = null; // { slots, isPreviewActive(), getSegmenter(), setSegmenter() }
+let segState = null; // { slots, isPreviewActive(), getSegmenter(), setSegmenter(), forceRebuild() }
+let segContextLost = false;
+let segContextProbe = null;
+
+function watchSegmentationContext() {
+  // MediaPipe owns its GL context (no handle exposed), so we cannot listen
+  // on it directly. A probe canvas shares the same GPU process: when the
+  // browser reports context loss on the page, the graph's context is dead
+  // too. Listen on document-level capture for webglcontextlost and rebuild
+  // on CPU immediately rather than waiting out the watchdog.
+  document.addEventListener('webglcontextlost', () => {
+    segContextLost = true;
+    segStuckSince = 0;
+    segState?.forceRebuild?.();
+  }, true);
+  try {
+    segContextProbe = document.createElement('canvas');
+    segContextProbe.getContext('webgl2');
+  } catch { /* probe is best-effort */ }
+}
 
 function armSegWatchdog() {
   if (segWatchdogTimer || !segState) return;
@@ -573,7 +592,10 @@ function armSegWatchdog() {
     const old = segState.getSegmenter();
     segState.setSegmenter(null);
     try { old?.close?.(); } catch {}
-    createSegmenter()
+    // A lost WebGL context stays lost. Rebuilding the graph on it (what the
+    // first watchdog did) recreates a dead segmenter that never calls back.
+    // Force CPU on rebuilds: slower masks beat no masks, forever.
+    createSegmenter({ preferGpu: false })
       .then((fresh) => { if (segState.isPreviewActive()) segState.setSegmenter(fresh); })
       .catch((err) => console.warn('Segmenter rebuild failed:', err?.message));
   }, 1000);
@@ -665,8 +687,25 @@ async function startSession(roomWatcher) {
     slots,
     isPreviewActive: () => previewActive,
     getSegmenter: () => segmenter,
-    setSegmenter: (v) => { segmenter = v; }
+    setSegmenter: (v) => { segmenter = v; },
+    forceRebuild() {
+      // CSP/probe noise lossEvents (other canvases) shouldn't thrash us;
+      // only rebuild if we actually have a segmenter and it stalled.
+      if (!segmenter || segBusy) return;
+      const now = performance.now();
+      const live = [slots.host, slots.guest].filter((sl) => sl.video && sl.video.readyState >= 2);
+      const stale = live.some((sl) => now - (sl.lastSegAt || 0) > 1500);
+      if (!stale) return;
+      segBusy = false;
+      const old = segmenter;
+      segmenter = null;
+      try { old?.close?.(); } catch {}
+      createSegmenter({ preferGpu: false })
+        .then((fresh) => { if (previewActive) segmenter = fresh; })
+        .catch((err) => console.warn('Context-loss rebuild failed:', err?.message));
+    }
   };
+  watchSegmentationContext();
   if (segmenter) armSegWatchdog();
   slots[role].video = makeVideoElement(localStream);
   voice.resume();
