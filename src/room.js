@@ -978,7 +978,7 @@ async function startSession(roomWatcher) {
   function applyLayoutFromRoom(layoutId) {
     const found = LAYOUTS.find((l) => l.id === layoutId) || LAYOUTS[0];
     selectedLayout = found;
-    if (typeof syncOrientationVisibility === 'function') syncOrientationVisibility();
+    syncOrientationVisibility();
     renderLayoutPicker(found.id);
   }
 
@@ -1690,13 +1690,14 @@ async function startSession(roomWatcher) {
   });
 
 
-  const orientationSectionEl = $('orientation-section');
-
   function syncOrientationVisibility() {
     // Grid layouts (2x2, 3x2, 4x2, 4x1) already define the shape.
     // Vertical/Horizontal only applies to the classic single-strip.
+    // Lazy lookup, never a captured const: this runs synchronously from
+    // setOnRoomUpdate registration, before later consts in this scope
+    // have executed (TDZ crash that killed segmentation init).
     const isGrid = (selectedLayout.cols || 0) > 1 || (selectedLayout.rows || 0) > 1;
-    orientationSectionEl?.classList.toggle('hidden', isGrid);
+    $('orientation-section')?.classList.toggle('hidden', isGrid);
   }
 
   function syncStripEditorHint() {
