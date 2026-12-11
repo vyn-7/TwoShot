@@ -32,7 +32,7 @@ test('STRIP_THEMES has required color themes and defaults', () => {
 
 test('frame layout choices include grids and single-column strips', () => {
   const ids = STRIP_FRAME_LAYOUTS.map((item) => item.id);
-  for (const id of ['2x2', '4x1', '1x4', '3x2', '4x2', '3x3', '1x3', '3x1', '1x2', '2x1']) {
+  for (const id of ['4x1', '2x2', '1x4', '3x2', '4x2', '3x3']) {
     assert.ok(ids.includes(id), `missing frame layout ${id}`);
   }
   assert.ok(!ids.includes('vertical'));

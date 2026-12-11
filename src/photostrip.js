@@ -20,16 +20,12 @@ export const STRIP_THEMES = [
 // this list is the picker order (same ids as room capture layouts plus
 // single-column strips). Picking one re-flows the SAME selected frames.
 export const STRIP_FRAME_LAYOUTS = [
-  { id: '2x2', label: '2×2' },
   { id: '4x1', label: '4×1' },
+  { id: '2x2', label: '2×2' },
   { id: '1x4', label: '1×4' },
   { id: '3x2', label: '3×2' },
   { id: '4x2', label: '4×2' },
-  { id: '3x3', label: '3×3' },
-  { id: '1x3', label: '1×3' },
-  { id: '3x1', label: '3×1' },
-  { id: '1x2', label: '1×2' },
-  { id: '2x1', label: '2×1' }
+  { id: '3x3', label: '3×3' }
 ];
 
 export async function resolveDrawable(item) {

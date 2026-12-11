@@ -3448,24 +3448,28 @@ body.welcome-pending #boot-screen {
 }
 
 .switch-track {
-  width: 44px;
-  height: 24px;
+  width: 48px;
+  height: 26px;
   border-radius: 999px;
   border: 1px solid var(--line-strong, var(--line));
-  background: var(--paper-2);
+  background: #c9c9c9;
   position: relative;
   flex: none;
   transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+[data-theme='light'] .switch-track {
+  background: #b9b9b9;
 }
 
 .switch-knob {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--dim);
+  background: #2b2b2b;
   transition: left 0.15s ease, background 0.15s ease;
 }
 
@@ -3477,8 +3481,21 @@ body.welcome-pending #boot-screen {
 
 .switch[aria-checked='true'] .switch-knob,
 .switch-btn[aria-checked='true'] .switch-knob {
-  left: 22px;
+  left: 24px;
   background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.switch:disabled,
+.switch-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.welcome-bg-lock {
+  font-size: 0.72rem;
+  color: var(--dim);
+  margin-left: 0.4rem;
 }
 
 .switch-label {

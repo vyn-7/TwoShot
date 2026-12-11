@@ -45,21 +45,19 @@ const passcode = sessionStorage.getItem('photobooth:passcode') || '';
 
 const $ = (id) => document.getElementById(id);
 
-// 2x2 is the default: four frames, one tight strip. The rest trade frame count
-// for shape. Duo layouts sync through rooms.layout; the solo list is local
-// only (no room row exists) and reuses cols/rows/shots so capture, burst
-// picking, and strip geometry share one code path.
+// One layout list for welcome, capture, and finish in BOTH modes.
+// 4x1 is the default. Duo syncs the choice through rooms.layout; solo
+// keeps it local. Same ids drive strip geometry in photostrip.js.
 const LAYOUTS = [
+  { id: '4x1', label: '4×1', cols: 4, rows: 1, shots: 4 },
   { id: '2x2', label: '2×2', cols: 2, rows: 2, shots: 4 },
+  { id: '1x4', label: '1×4', cols: 1, rows: 4, shots: 4 },
   { id: '3x2', label: '3×2', cols: 3, rows: 2, shots: 6 },
   { id: '4x2', label: '4×2', cols: 4, rows: 2, shots: 8 },
-  { id: '3x3', label: '3×3', cols: 3, rows: 3, shots: 9 },
-  { id: '4x1', label: '4×1', cols: 4, rows: 1, shots: 4 }
+  { id: '3x3', label: '3×3', cols: 3, rows: 3, shots: 9 }
 ];
-const SOLO_LAYOUTS = [
-  ...LAYOUTS,
-  { id: '1x4', label: '1×4', cols: 1, rows: 4, shots: 4 }
-];
+const SOLO_LAYOUTS = LAYOUTS; // alias: identical choices in both modes
+const DEFAULT_LAYOUT_ID = '4x1';
 const isSoloMode = new URLSearchParams(window.location.search).get('mode') === 'solo';
 
 
@@ -197,7 +195,7 @@ inviteDialog?.addEventListener('click', (e) => {
 // room.html entry. Duo stays authoritative (room row); solo is local-only.
 // No camera, no authorization, no room watcher runs until confirmed.
 const welcomeDialog = $('welcome-dialog');
-let welcomeLayoutId = null;
+let welcomeLayoutId = null; // defaults to 4x1 in render
 let welcomeMode = isSoloMode ? 'solo' : 'duo';
 let welcomeBgRemove = true;
 let welcomeResolve = null;
@@ -210,7 +208,7 @@ function layoutDiagramHtml(layout) {
 function renderWelcomeLayouts(containerId, pickerId) {
   const container = $(containerId);
   if (!container) return;
-  const list = welcomeMode === 'solo' ? SOLO_LAYOUTS : LAYOUTS;
+  const list = LAYOUTS; // same choices for duo and solo
   container.innerHTML = '';
   for (const layout of list) {
     const btn = document.createElement('button');
@@ -230,17 +228,14 @@ function renderWelcomeLayouts(containerId, pickerId) {
     container.appendChild(btn);
   }
   if (!welcomeLayoutId || !list.some((l) => l.id === welcomeLayoutId)) {
-    welcomeLayoutId = list[0].id;
+    welcomeLayoutId = DEFAULT_LAYOUT_ID;
     for (const t of container.querySelectorAll('.welcome-tile')) {
       const active = t.dataset.layoutId === welcomeLayoutId;
       t.classList.toggle('is-active', active);
       t.setAttribute('aria-pressed', String(active));
     }
   }
-  if (pickerId) {
-    const note = $(pickerId);
-    if (note) note.textContent = `${list.find((l) => l.id === welcomeLayoutId).label} · ${list.find((l) => l.id === welcomeLayoutId).shots} frames`;
-  }
+  // No summary line: each tile already shows its label + frame count.
 }
 
 function syncWelcomeModeUi() {
@@ -253,9 +248,18 @@ function syncWelcomeModeUiInner() {
   $('welcome-mode-duo')?.classList.toggle('is-active', !solo);
   $('welcome-mode-solo')?.setAttribute('aria-pressed', String(solo));
   $('welcome-mode-duo')?.setAttribute('aria-pressed', String(!solo));
-  $('welcome-bg-row')?.classList.toggle('hidden', !solo);
+  // Background removal row is ALWAYS visible. Duo: locked ON. Solo: free.
+  // Returning to duo slides it back ON and re-locks.
+  if (!solo) welcomeBgRemove = true;
   const bw = $('welcome-bg-toggle');
-  if (bw) { bw.setAttribute('aria-pressed', String(welcomeBgRemove)); bw.setAttribute('aria-checked', String(welcomeBgRemove)); }
+  if (bw) {
+    bw.setAttribute('aria-pressed', String(welcomeBgRemove));
+    bw.setAttribute('aria-checked', String(welcomeBgRemove));
+    bw.disabled = !solo;
+    bw.setAttribute('aria-disabled', String(!solo));
+  }
+  const lock = $('welcome-bg-lock');
+  if (lock) lock.textContent = solo ? '' : 'Locked for two';
   $('welcome-instructions').textContent = solo
     ? 'Pick a layout, turn background removal on or off, then continue. The camera starts after you continue.'
     : 'Pick a layout, then continue. You will create or join the room next.';
@@ -265,10 +269,11 @@ function syncWelcomeModeUiInner() {
 function showWelcomeGate() {
   return new Promise((resolve) => {
     welcomeResolve = resolve;
-    if (!welcomeDialog) { resolve({ mode: welcomeMode, layoutId: welcomeLayoutId || '2x2', bgRemove: welcomeBgRemove }); return; }
+    if (!welcomeDialog) { resolve({ mode: welcomeMode, layoutId: welcomeLayoutId || DEFAULT_LAYOUT_ID, bgRemove: welcomeBgRemove }); return; }
     // Preselect from session (landing) or room default.
     try {
-      welcomeLayoutId = sessionStorage.getItem('photobooth:layout') || welcomeLayoutId;
+      const savedLayout = sessionStorage.getItem('photobooth:layout');
+      welcomeLayoutId = LAYOUTS.some((l) => l.id === savedLayout) ? savedLayout : null;
       const savedMode = sessionStorage.getItem('photobooth:mode');
       const urlMode = new URLSearchParams(window.location.search).get('mode');
       const hasRoom = /^[A-Z2-9]{4,12}$/.test(roomId);
@@ -281,7 +286,7 @@ function showWelcomeGate() {
     } catch { /* private mode */ }
     syncWelcomeModeUi();
     welcomeDialog.classList.remove('hidden');
-    $('welcome-mode-solo')?.focus();
+    $('welcome-mode-duo')?.focus();
   });
 }
 
@@ -289,7 +294,8 @@ function confirmWelcome() {
   welcomeDialog?.classList.add('hidden');
   document.body.classList.remove('welcome-pending');
   const bw = $('welcome-bg-toggle');
-  if (bw) welcomeBgRemove = bw.getAttribute('aria-pressed') !== 'false';
+  if (bw && welcomeMode === 'solo') welcomeBgRemove = bw.getAttribute('aria-pressed') !== 'false';
+  if (welcomeMode === 'duo') welcomeBgRemove = true;
   try {
     sessionStorage.setItem('photobooth:mode', welcomeMode);
     sessionStorage.setItem('photobooth:layout', welcomeLayoutId);
@@ -302,6 +308,7 @@ function confirmWelcome() {
 $('welcome-mode-solo')?.addEventListener('click', () => { welcomeMode = 'solo'; syncWelcomeModeUi(); });
 $('welcome-mode-duo')?.addEventListener('click', () => { welcomeMode = 'duo'; syncWelcomeModeUi(); });
 $('welcome-bg-toggle')?.addEventListener('click', (e) => {
+  if (welcomeMode !== 'solo') return; // locked ON for duo
   const btn = e.currentTarget;
   const on = btn.getAttribute('aria-pressed') !== 'true';
   btn.setAttribute('aria-pressed', String(on));
