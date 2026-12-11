@@ -89,7 +89,7 @@ export function renderAfterglowHtml({
 } = {}) {
   const safeTitle = escapeHtml(title || 'Afterglow');
   const safeCaption = escapeHtml(caption || 'you & me, same frame');
-  const safeRoom = escapeHtml(roomCode || '—');
+  const safeRoom = escapeHtml(roomCode || '-');
   const safeDate = escapeHtml(formatDate(date));
   const frameCount = images.length;
   const columns = frameCount <= 1 ? 1 : 2;
@@ -311,7 +311,7 @@ export function renderAfterglowHtml({
 
     <section class="title">
       <h1>${safeTitle}</h1>
-      <p>A contact sheet that keeps developing. Move the safelight across a frame and hold it there — the print comes up where you linger, and stays.</p>
+      <p>Move the light across a frame and hold it there. The print develops where you linger.</p>
       <p class="hint">Drag the light · double-tap a print to develop it fully</p>
     </section>
 
