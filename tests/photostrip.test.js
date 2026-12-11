@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STRIP_ORIENTATIONS,
+  STRIP_FRAME_LAYOUTS,
   STRIP_THEMES,
   computeStripGeometry,
   drawCoverInto,
@@ -30,8 +30,13 @@ test('STRIP_THEMES has required color themes and defaults', () => {
   assert.equal(whiteTheme.bg, '#ffffff');
 });
 
-test('orientation choices are explicit and complete', () => {
-  assert.deepEqual(STRIP_ORIENTATIONS.map((item) => item.id), ['vertical', 'horizontal']);
+test('frame layout choices include grids and single-column strips', () => {
+  const ids = STRIP_FRAME_LAYOUTS.map((item) => item.id);
+  for (const id of ['2x2', '4x1', '1x4', '3x2', '4x2', '3x3', '1x3', '3x1', '1x2', '2x1']) {
+    assert.ok(ids.includes(id), `missing frame layout ${id}`);
+  }
+  assert.ok(!ids.includes('vertical'));
+  assert.ok(!ids.includes('horizontal'));
 });
 
 test('3x2 layout creates two collision-free rows', () => {
@@ -124,4 +129,12 @@ test('solo-only 1x4 geometry is a single column of four', async () => {
   assert.equal(new Set(g.cells.map((c) => c.x)).size, 1);
   assert.equal(new Set(g.cells.map((c) => c.y)).size, 4);
   assert.equal(getLayoutDescriptor('3x3').cols, 3);
+});
+
+test('1x4 renders one column of four, distinct from 4x1', () => {
+  const g14 = computeStripGeometry(4, '1x4');
+  assert.equal(new Set(g14.cells.map((c) => c.x)).size, 1);
+  assert.equal(new Set(g14.cells.map((c) => c.y)).size, 4);
+  assert.ok(g14.canvasH > g14.canvasW, '1x4 must be portrait');
+  assertNoCellCollisions(g14);
 });

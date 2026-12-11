@@ -25,7 +25,7 @@ import {
 import { fetchServerOffset, startCountdown, getServerNow } from './countdown.js';
 import {
   STRIP_THEMES,
-  STRIP_ORIENTATIONS,
+  STRIP_FRAME_LAYOUTS,
   renderPhotoStrip,
   downloadBlob
 } from './photostrip.js';
@@ -111,12 +111,11 @@ const selectionCounterEl = $('selection-counter');
 const confirmSelectionBtn = $('confirm-selection-btn');
 const stripCustomizationEl = $('strip-customization');
 const stripThemePickerEl = $('strip-theme-picker');
-const stripOrientationPickerEl = $('strip-orientation-picker');
+const stripFramePickerEl = $('strip-frame-picker');
 const stripCaptionInput = $('strip-caption-input');
 const stripCanvas = $('strip-canvas');
 const downloadStripBtn = $('download-strip-btn');
 const downloadRecapBtn = $('download-recap-btn');
-const retakeBtn = $('retake-btn');
 const recapProgressContainer = $('recap-progress-container');
 const recapBar = $('recap-bar');
 const recapLabel = $('recap-label');
@@ -256,7 +255,7 @@ function syncWelcomeModeUiInner() {
   $('welcome-mode-duo')?.setAttribute('aria-pressed', String(!solo));
   $('welcome-bg-row')?.classList.toggle('hidden', !solo);
   const bw = $('welcome-bg-toggle');
-  if (bw) bw.textContent = welcomeBgRemove ? 'On' : 'Off';
+  if (bw) { bw.setAttribute('aria-pressed', String(welcomeBgRemove)); bw.setAttribute('aria-checked', String(welcomeBgRemove)); }
   $('welcome-instructions').textContent = solo
     ? 'Pick a layout, turn background removal on or off, then continue. The camera starts after you continue.'
     : 'Pick a layout, then continue. You will create or join the room next.';
@@ -306,7 +305,7 @@ $('welcome-bg-toggle')?.addEventListener('click', (e) => {
   const btn = e.currentTarget;
   const on = btn.getAttribute('aria-pressed') !== 'true';
   btn.setAttribute('aria-pressed', String(on));
-  btn.textContent = on ? 'On' : 'Off';
+  btn.setAttribute('aria-checked', String(on));
 });
 $('welcome-continue')?.addEventListener('click', confirmWelcome);
 
@@ -516,10 +515,8 @@ showWelcomeGate().then((choice) => {
     showError('Bad room code. Back to lobby.');
     return;
   }
-  if (!passcode) {
-    showError('Locked. Open from lobby.');
-    return;
-  }
+  // Passcode is optional: open rooms join by room code alone. Their
+  // signaling key is room-bound (see signal-crypto deriveSignalKey).
   const token = sessionStorage.getItem(
     role === 'host' ? 'photobooth:hostToken' : 'photobooth:guestToken'
   );
@@ -880,7 +877,9 @@ async function startSession(roomWatcher, opts = {}) {
   let framesReady = false;
   let expectedFrameCount = 0;
   let currentThemeId = STRIP_THEMES[0].id;
-  let currentOrientationId = STRIP_ORIENTATIONS[0].id;
+  // Finish frame layout: starts from the capture layout, then the user
+  // (or peer 'frame-layout' message) can re-flow the same frames.
+  let currentFrameLayoutId = selectedLayout.id;
   let currentCaption = '';
   // One film for the whole room (stored in rooms.film). Both browsers
   // render the same grade on both people; the picker just writes it.
@@ -1064,7 +1063,9 @@ async function startSession(roomWatcher, opts = {}) {
     const on = !segDisabledByChoice && Boolean(segmenter);
     bgToggleBtn.classList.toggle('hidden', !solo);
     bgToggleBtn.setAttribute('aria-pressed', String(on));
-    bgToggleBtn.textContent = on ? 'Background removal on' : 'Background removal off';
+    bgToggleBtn.setAttribute('aria-checked', String(on));
+    const label = bgToggleBtn.querySelector('.switch-label');
+    if (label) label.textContent = on ? 'Removal on' : 'Removal off';
   }
   bgToggleBtn?.addEventListener('click', async () => {
     if (!solo) return;
@@ -1432,10 +1433,10 @@ async function startSession(roomWatcher, opts = {}) {
         currentCaption = String(msg.caption || '').slice(0, 40);
         stripCaptionInput.value = currentCaption;
         if (selectionConfirmed) scheduleStripPreview();
-      } else if (msg.type === 'orientation') {
-        if (STRIP_ORIENTATIONS.some((o) => o.id === msg.orientationId)) {
-          currentOrientationId = msg.orientationId;
-          renderOrientationPicker();
+      } else if (msg.type === 'frame-layout') {
+        if (STRIP_FRAME_LAYOUTS.some((o) => o.id === msg.layoutId)) {
+          currentFrameLayoutId = msg.layoutId;
+          renderFramePicker();
           syncStripEditorHint();
           if (selectionConfirmed) scheduleStripPreview();
         }
@@ -1449,8 +1450,6 @@ async function startSession(roomWatcher, opts = {}) {
       } else if (msg.type === 'mic') {
         remoteMicOn = msg.on !== false;
         renderParticipants();
-      } else if (msg.type === 'retake') {
-        returnToStage();
       }
     },
     onDataFrame(blob, index, total) {
@@ -1762,7 +1761,7 @@ async function startSession(roomWatcher, opts = {}) {
     const frames = capturedFrames.filter(Boolean);
     if (frames.length === 0) return;
     if (!dataChannelManager?.isOpen()) {
-      if (burstWaitingEl) burstWaitingEl.textContent = 'Transfer cut. Retake.';
+      if (burstWaitingEl) burstWaitingEl.textContent = 'Transfer cut.';
       return;
     }
     await dataChannelManager.sendJson({ type: 'frames-ready', count: frames.length, totalShots });
@@ -1809,7 +1808,7 @@ async function startSession(roomWatcher, opts = {}) {
       burstWaitingEl.textContent = 'Receiving frames…';
       transferTimeout = setTimeout(() => {
         if (!framesReady && !selectionConfirmed) {
-          burstWaitingEl.textContent = 'Still waiting. Ask host to retake.';
+          burstWaitingEl.textContent = 'Still waiting for photos.';
         }
       }, 20_000);
     }
@@ -1910,7 +1909,7 @@ async function startSession(roomWatcher, opts = {}) {
     stripCustomizationEl.classList.remove('hidden');
     stripEditorBtn?.classList.remove('hidden');
     renderThemePicker();
-    renderOrientationPicker();
+    renderFramePicker();
     syncOrientationVisibility();
     stripCaptionInput.value = currentCaption;
     scheduleStripPreview();
@@ -1921,33 +1920,19 @@ async function startSession(roomWatcher, opts = {}) {
     confirmSelection();
   });
 
-  $('back-to-selection-btn')?.addEventListener('click', () => {
-    selectionConfirmed = false;
-    stripCustomizationEl.classList.add('hidden');
-    stripEditorBtn?.classList.add('hidden');
-    setStripEditorOpen(false);
-    selectionPhaseEl.classList.remove('hidden');
-    confirmSelectionBtn.disabled = false;
-    buildBurstGrid();
-    updateBurstSelection();
-  });
 
 
   function syncOrientationVisibility() {
-    // Grid layouts (2x2, 3x2, 4x2, 4x1) already define the shape.
-    // Vertical/Horizontal only applies to the classic single-strip.
-    // Lazy lookup, never a captured const: this runs synchronously from
-    // setOnRoomUpdate registration, before later consts in this scope
-    // have executed (TDZ crash that killed segmentation init).
-    const isGrid = (selectedLayout.cols || 0) > 1 || (selectedLayout.rows || 0) > 1;
-    $('orientation-section')?.classList.toggle('hidden', isGrid);
+    // Frame picker is always available now (no Vertical/Horizontal).
+    // Lazy lookup kept for the synchronous setOnRoomUpdate path.
+    $('frame-section')?.classList.remove('hidden');
   }
 
   function syncStripEditorHint() {
     if (!stripEditorHint) return;
     const theme = STRIP_THEMES.find((t) => t.id === currentThemeId);
-    const orient = STRIP_ORIENTATIONS.find((o) => o.id === currentOrientationId);
-    stripEditorHint.textContent = `${theme?.label || 'Classic'} · ${orient?.label || 'Vertical'}`;
+    const frame = STRIP_FRAME_LAYOUTS.find((o) => o.id === currentFrameLayoutId);
+    stripEditorHint.textContent = `${theme?.label || 'Classic'} · ${frame?.label || '2×2'}`;
   }
 
   function renderThemePicker() {
@@ -1985,22 +1970,28 @@ async function startSession(roomWatcher, opts = {}) {
     }
   }
 
-  function renderOrientationPicker() {
-    stripOrientationPickerEl.innerHTML = '';
-    for (const orientation of STRIP_ORIENTATIONS) {
+  function renderFramePicker() {
+    stripFramePickerEl.innerHTML = '';
+    for (const frame of STRIP_FRAME_LAYOUTS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'filter-btn' + (orientation.id === currentOrientationId ? ' filter-btn-active' : '');
-      btn.textContent = `${orientation.icon} ${orientation.label}`;
-      btn.title = orientation.label;
+      btn.className = 'frame-tile' + (frame.id === currentFrameLayoutId ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', String(frame.id === currentFrameLayoutId));
+      btn.dataset.frameId = frame.id;
+      const geom = frame.id.match(/^(\d+)x(\d+)$/);
+      const cols = geom ? Number(geom[1]) : 1;
+      const rows = geom ? Number(geom[2]) : 1;
+      const cells = Array.from({ length: cols * rows }, () => '<span></span>').join('');
+      btn.innerHTML = `<span class="frame-diagram" style="grid-template-columns:repeat(${cols},1fr)" aria-hidden="true">${cells}</span><span class="frame-label">${frame.label}</span>`;
       btn.addEventListener('click', () => {
-        currentOrientationId = orientation.id;
-        dataChannelManager?.sendJson({ type: 'orientation', orientationId: currentOrientationId });
-        renderOrientationPicker();
+        if (frame.id === currentFrameLayoutId) return;
+        currentFrameLayoutId = frame.id;
+        dataChannelManager?.sendJson({ type: 'frame-layout', layoutId: currentFrameLayoutId });
+        renderFramePicker();
         syncStripEditorHint();
         scheduleStripPreview();
       });
-      stripOrientationPickerEl.appendChild(btn);
+      stripFramePickerEl.appendChild(btn);
     }
   }
 
@@ -2037,8 +2028,7 @@ async function startSession(roomWatcher, opts = {}) {
         frames: drawables,
         themeId: currentThemeId,
         caption: currentCaption,
-        layoutType: selectedLayout.id,
-        orientation: currentOrientationId
+        layoutType: currentFrameLayoutId
       });
       stripCanvas.width = rendered.width;
       stripCanvas.height = rendered.height;
@@ -2096,8 +2086,7 @@ async function startSession(roomWatcher, opts = {}) {
         selectedIndices,
         themeId: currentThemeId,
         caption: currentCaption,
-        layoutType: selectedLayout.id,
-        orientation: currentOrientationId
+        layoutType: currentFrameLayoutId
       }, (pct) => {
         recapBar.style.width = `${pct}%`;
         recapProgressContainer.setAttribute('aria-valuenow', String(pct));
@@ -2121,68 +2110,10 @@ async function startSession(roomWatcher, opts = {}) {
   });
 
   // ---- Leaving review ----------------------------------------------------
-  function returnToStage() {
-    captureRunId += 1;
-    selectionConfirmed = false;
-    selectionTouched = false;
-    selectedIndices = [];
-    countdownClips = [];
-    clipDurations = [];
-    capturedFrames = [];
-    reviewArea.classList.add('hidden');
-    reviewStageArea?.classList.add('hidden');
-    roomShellEl?.classList.remove('hidden');
-    selectionPhaseEl.classList.remove('hidden');
-    stageArea.classList.remove('hidden');
-    stripCustomizationEl.classList.add('hidden');
-    stripEditorBtn?.classList.add('hidden');
-    previewActive = true;
-    startRenderLoop();
-    sessionActive = false;
-    framesReady = false;
-    expectedFrameCount = 0;
-    totalShots = 0;
-    iAmReady = false;
-    readyBtn.textContent = 'Ready';
-    readyBtn.classList.remove('ready-active');
-    readyBtn.disabled = false;
-    startBtn.disabled = true;
-    confirmSelectionBtn.disabled = false;
-    clearTimeout(transferTimeout);
-    stripPreviewDirty = true;
-    stripCanvas.width = 0;
-    stripCanvas.height = 0;
-    countdownOverlay.classList.add('hidden');
-    captureProgressEl.classList.add('hidden');
-    countdownTitle.textContent = '';
-    countdownNumber.textContent = '';
-    captureBarEl.style.width = '0%';
-    flashOverlay.classList.add('hidden');
-    flashOverlay.classList.remove('flash-active');
 
-    for (const url of thumbUrlCache.values()) URL.revokeObjectURL(url);
-    thumbUrlCache.clear();
-    clearStripBitmaps();
-    recapNoteEl.textContent = '';
-    updateReadyUI(lastRoom?.ready_host, lastRoom?.ready_guest);
-  }
 
-  async function requestRetake() {
-    if (solo) { returnToStage(); updateSoloReadyUI(); return; }
-    dataChannelManager?.sendJson({ type: 'retake' });
-    const field = role === 'host' ? 'ready_host' : 'ready_guest';
-    await supabase
-      .from('rooms')
-      .update({ [field]: false })
-      .eq('id', roomId)
-      .then(({ error }) => {
-        if (error) console.warn('Could not clear ready state:', error.message);
-      });
-    returnToStage();
-  }
 
-  retakeBtn.addEventListener('click', requestRetake);
-  $('review-stage-btn')?.addEventListener('click', requestRetake);
+
 
   // ---- Vision & render loop ---------------------------------------------
 

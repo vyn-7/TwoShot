@@ -39,6 +39,34 @@ test('room/create rejects short passcode before touching storage', async () => {
   assert.match(res.body.error, /at least 4/);
 });
 
+test('room/create accepts omitted passcode as an open room', async () => {
+  process.env.SUPABASE_URL = 'https://test.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = '[REDACTED]';
+  globalThis.WebSocket ??= class { constructor() {} };
+  let sent = null;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = typeof url === 'string' ? url : url?.url ?? '';
+    if (u.includes('/rest/v1/rooms')) {
+      sent = JSON.parse(opts.body);
+      return new Response(JSON.stringify([]), { status: 201, headers: { 'Content-Type': 'application/json' } });
+    }
+    return realFetch(url, opts);
+  };
+  try {
+    const { default: handler } = await import('../api/room/create.js');
+    const res = mockRes();
+    await handler({ method: 'POST', headers: {}, body: {} }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(sent.passcode_hash, 'open-room$v1');
+    assert.equal(res.body.hasPasscode, false);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+});
+
 test('room/create returns 503 while Supabase is unconfigured', async () => {
   delete process.env.SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;

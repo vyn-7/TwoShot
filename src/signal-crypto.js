@@ -28,15 +28,19 @@ function fromBase64(value) {
 }
 
 export async function deriveSignalKey(passcode, roomId) {
-  if (typeof passcode !== 'string' || passcode.length < 4) {
-    throw new Error('A room passcode is required for private signaling.');
-  }
+  // Open rooms (no passcode) seal signaling under a room-bound key derived
+  // from the room code itself. The code is the capability there; the seal
+  // still stops casual Broadcast peeking and forged plaintext.
+  const effectivePasscode =
+    typeof passcode === 'string' && passcode.length >= 4
+      ? passcode
+      : `open-room:${roomId}`;
   if (!globalThis.crypto?.subtle) {
     throw new Error('This browser cannot secure room signaling.');
   }
   const material = await globalThis.crypto.subtle.importKey(
     'raw',
-    encoder.encode(passcode),
+    encoder.encode(effectivePasscode),
     'PBKDF2',
     false,
     ['deriveKey']

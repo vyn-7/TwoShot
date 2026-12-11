@@ -46,7 +46,6 @@
     <section class="lobby-copy" aria-labelledby="lobby-title">
       <h1 id="lobby-title">Online photobooth<br />for one or two</h1>
       <p class="lede">Shoot solo, or create a room and take photos together from your own cameras. No account. Photos stay in your browser.</p>
-      <p class="lobby-solo-row"><a id="solo-link" class="btn btn-ghost" href="/room.html?mode=solo&amp;role=host">Solo booth</a></p>
 
       <div id="enter" class="entry" aria-label="Open or join a booth">
         <div class="tabs" role="tablist" aria-label="Open or join">
@@ -58,11 +57,11 @@
           <form id="create-form" class="entry-form">
             <label for="create-passcode">Passcode</label>
             <div class="input-row">
-              <input id="create-passcode" type="password" autocomplete="new-password" minlength="4" maxlength="64" placeholder="e.g. river-stone-7" required />
+              <input id="create-passcode" type="password" autocomplete="new-password" maxlength="64" placeholder="Optional, e.g. river-stone-7" />
               <button id="suggest-passcode" class="btn btn-small" type="button">Suggest</button>
             </div>
             <button type="submit" id="create-btn" class="btn btn-primary btn-block">Create room</button>
-            <p class="form-note">Room expires after 2 hours.</p>
+            <p class="form-note">Passcode optional. Room expires after 2 hours.</p>
           </form>
         </div>
 
@@ -75,11 +74,11 @@
               </div>
               <div>
                 <label for="join-passcode">Passcode</label>
-                <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Passcode" required />
+                <input id="join-passcode" type="password" autocomplete="current-password" placeholder="Passcode, if the room has one" />
               </div>
             </div>
             <button type="submit" id="join-btn" class="btn btn-primary btn-block">Join room</button>
-            <p class="form-note">Enter the code from your host.</p>
+            <p class="form-note">Enter the code from your host. Leave the passcode blank for open rooms.</p>
           </form>
         </div>
 

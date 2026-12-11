@@ -5,6 +5,8 @@ import {
   generateToken,
   hashPasscode,
   hashToken,
+  normalizePasscode,
+  OPEN_ROOM_HASH,
   roomExpiry,
   validatePasscode
 } from '../_lib/util.js';
@@ -40,7 +42,8 @@ export default async function handler(req, res) {
 
   try {
     const now = Date.now();
-    const passcodeHash = hashPasscode(passcode);
+    const normalizedPasscode = normalizePasscode(passcode);
+    const passcodeHash = normalizedPasscode ? hashPasscode(normalizedPasscode) : OPEN_ROOM_HASH;
     const expiresAt = new Date(roomExpiry(now)).toISOString();
     // Opaque proof of hosthood, stored server-side and handed to the
     // creator once. The browser keeps it in sessionStorage and presents
@@ -59,7 +62,7 @@ export default async function handler(req, res) {
       });
 
       if (!error) {
-        return res.status(201).json({ roomId, expiresAt, hostToken });
+        return res.status(201).json({ roomId, expiresAt, hostToken, hasPasscode: Boolean(normalizedPasscode) });
       }
       if (error.code !== '23505') {
         throw error;

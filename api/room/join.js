@@ -4,6 +4,7 @@ import {
   generateToken,
   hashToken,
   isExpired,
+  isOpenRoomHash,
   MAX_PASSCODE_LENGTH,
   verifyPasscode
 } from '../_lib/util.js';
@@ -14,15 +15,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
 
-  const { roomId, passcode } = req.body ?? {};
+  const { roomId } = req.body ?? {};
+  const passcode = req.body?.passcode;
   if (typeof roomId !== 'string' || !/^[A-Z2-9]{4,12}$/.test(roomId)) {
     return res.status(400).json({ error: 'Invalid room code.' });
   }
 
-  // Oversized passcodes are rejected before any hashing work. The response
-  // stays the same 403 as a wrong passcode so the endpoint cannot be used
-  // to probe validation details or exhaust the KDF.
-  if (typeof passcode !== 'string' || passcode.length > MAX_PASSCODE_LENGTH) {
+  // Passcode is optional for open rooms. Oversized input is still rejected
+  // before hashing work, with the same 403 as a wrong passcode.
+  const providedPasscode = typeof passcode === 'string' ? passcode : '';
+  if (providedPasscode.length > MAX_PASSCODE_LENGTH) {
     return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
   }
 
@@ -59,7 +61,7 @@ export default async function handler(req, res) {
     // Wrong passcode and full room share one 403 + message: on a full
     // room a distinct 409 would confirm a guessed passcode was correct,
     // turning the endpoint into a passcode oracle.
-    if (!verifyPasscode(passcode, room.passcode_hash)) {
+    if (!isOpenRoomHash(room.passcode_hash) && !verifyPasscode(providedPasscode, room.passcode_hash)) {
       return res.status(403).json({ error: 'Incorrect passcode or room unavailable.' });
     }
 

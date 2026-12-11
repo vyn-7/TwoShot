@@ -67,11 +67,6 @@ for (const trigger of document.querySelectorAll('[data-open-tab]')) {
   });
 }
 
-// Solo booth: preselect solo mode so the welcome dialog opens on solo.
-document.getElementById('solo-link')?.addEventListener('click', () => {
-  try { sessionStorage.setItem('photobooth:mode', 'solo'); } catch { /* private mode */ }
-});
-
 // A room URL shared as /?room=K7M2XQ opens the join tab with the code filled.
 const params = new URLSearchParams(window.location.search);
 const sharedRoom = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -142,7 +137,7 @@ document.getElementById('create-form')?.addEventListener('submit', async (e) => 
   showMessage('Creating room…');
   try {
     const { roomId, hostToken } = await postJson('/api/room/create', {
-      passcode,
+      passcode: passcode.trim() ? passcode : undefined,
       fp: getBrowserId()
     });
     sessionStorage.setItem('photobooth:passcode', passcode);
@@ -168,7 +163,7 @@ document.getElementById('join-form')?.addEventListener('submit', async (e) => {
   try {
     const { guestToken } = await postJson('/api/room/join', {
       roomId,
-      passcode,
+      passcode: passcode.trim() ? passcode : undefined,
       fp: getBrowserId()
     });
     sessionStorage.setItem('photobooth:passcode', passcode);

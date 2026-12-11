@@ -94,9 +94,11 @@ test('verifyPasscode rejects oversized input before hashing', () => {
   assert.equal(verifyPasscode('x'.repeat(65), hash), false);
 });
 
-test('validatePasscode enforces length bounds', () => {
+test('validatePasscode enforces length bounds, blank means open room', () => {
   assert.ok(validatePasscode('abc')); // too short
-  assert.ok(validatePasscode(null));
+  assert.equal(validatePasscode(''), null); // open room
+  assert.equal(validatePasscode(null), null); // open room
+  assert.equal(validatePasscode(undefined), null); // open room
   assert.ok(validatePasscode(12345));
   assert.ok(validatePasscode('x'.repeat(65))); // too long
   assert.equal(validatePasscode('abcd'), null);

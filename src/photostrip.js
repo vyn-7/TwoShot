@@ -16,9 +16,20 @@ export const STRIP_THEMES = [
   { id: 'cool', label: 'Cool Tone', design: 'editorial', bg: '#0d1b2a', text: '#e0e7ff', border: '#1e3a5f', accent: '#60a5fa' }
 ];
 
-export const STRIP_ORIENTATIONS = [
-  { id: 'vertical', label: 'Vertical', icon: '↕' },
-  { id: 'horizontal', label: 'Horizontal', icon: '↔' }
+// Frame layouts for the strip editor. Geometry lives in LAYOUT_GEOMETRIES;
+// this list is the picker order (same ids as room capture layouts plus
+// single-column strips). Picking one re-flows the SAME selected frames.
+export const STRIP_FRAME_LAYOUTS = [
+  { id: '2x2', label: '2×2' },
+  { id: '4x1', label: '4×1' },
+  { id: '1x4', label: '1×4' },
+  { id: '3x2', label: '3×2' },
+  { id: '4x2', label: '4×2' },
+  { id: '3x3', label: '3×3' },
+  { id: '1x3', label: '1×3' },
+  { id: '3x1', label: '3×1' },
+  { id: '1x2', label: '1×2' },
+  { id: '2x1', label: '2×1' }
 ];
 
 export async function resolveDrawable(item) {
@@ -82,9 +93,19 @@ export const LAYOUT_GEOMETRIES = {
   '3x2': { cols: 3, rows: 2 },
   '2x2': { cols: 2, rows: 2 },
   '4x1': { cols: 4, rows: 1 },
-  'vertical': { cols: 1, rows: 0 }, // single column, rows computed from count
-  'horizontal': { cols: 0, rows: 1 } // single row, cols computed from count
+  '1x4': { cols: 1, rows: 4 },
+  '1x3': { cols: 1, rows: 3 },
+  '3x1': { cols: 3, rows: 1 },
+  '1x2': { cols: 1, rows: 2 },
+  '2x1': { cols: 2, rows: 1 },
+  'vertical': { cols: 1, rows: 0 }, // legacy single column, rows from count
+  'horizontal': { cols: 0, rows: 1 } // legacy single row, cols from count
 };
+
+// True when a layout id carries explicit frame geometry (all picker layouts).
+export function isFrameLayout(id) {
+  return Object.prototype.hasOwnProperty.call(LAYOUT_GEOMETRIES, id);
+}
 
 export function getLayoutDescriptor(layoutId) {
   if (LAYOUT_GEOMETRIES[layoutId]) {
@@ -227,8 +248,7 @@ export async function renderPhotoStrip({
   frames = [],
   themeId = 'white',
   caption = '',
-  layoutType = 'vertical',
-  orientation = 'vertical'
+  layoutType = 'vertical'
 }) {
   const theme = STRIP_THEMES.find((t) => t.id === themeId) || STRIP_THEMES[0];
   const images = await Promise.all(frames.map(resolveDrawable));
@@ -236,19 +256,8 @@ export async function renderPhotoStrip({
   const count = validImages.length;
   if (count === 0) throw new Error('No photos to render');
 
-  // Layout geometry wins. Orientation only decides the shape for the
-  // grid-free strip layouts; a 2x2 room must render 2 over 2, a 4x1
-  // room one row of four. (Previously orientation forced every room
-  // into a single column/row, making 2x2 and 4x1 identical.)
-  const layoutDescriptor = getLayoutDescriptor(layoutType);
-  const effectiveLayout =
-    layoutDescriptor.cols > 1 || layoutDescriptor.rows > 1
-      ? layoutType
-      : orientation === 'horizontal'
-        ? { id: 'horizontal', cols: 0, rows: 1 }
-        : orientation === 'vertical'
-          ? { id: 'vertical', cols: 1, rows: 0 }
-          : layoutType;
+  // The chosen frame layout is the strip shape. No separate orientation.
+  const effectiveLayout = layoutType;
   const geometry = computeStripGeometry(count, effectiveLayout);
   const captionText = stripCaptionText(caption);
   // Footer lives INSIDE canvasH: grow the canvas when a caption adds a line.

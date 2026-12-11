@@ -19,7 +19,7 @@
   <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=flat-square&logo=webrtc&logoColor=white" />
   <img alt="MediaPipe" src="https://img.shields.io/badge/MediaPipe-009688?style=flat-square&logo=mediapipe&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/tests-112%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/tests-114%20passing-brightgreen?style=flat-square" />
 </p>
 
 <p align="center">
@@ -46,10 +46,10 @@ No accounts. No uploads. Frames never touch a server. Duo rooms expire after two
 - **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at full resolution before compositing.
 - **Film grades.** Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
-- **Strip export.** Themes, vertical or horizontal shape for classic strips, optional caption, keeper selection, PNG download. Grid layouts render as chosen: 2x2 is two over two, 4x1 is one row of four, 3x3 is three rows of three. The site URL stays in the footer even when a caption is set.
+- **Strip export.** Themes, frame layouts (2x2, 4x1, 1x4, 3x2, 4x2, 3x3, and more), optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
 - **Video recap.** Per-shot clips stitched into a recap video (WebM or MP4 where supported), with stills as fallback.
 - **Voice and presence.** Microphone mute state and a speaking indicator during setup and photo selection.
-- **Passcode rooms.** The passcode derives an AES-GCM key (PBKDF2, room-bound salt) that seals all SDP and ICE signaling. Broadcast subscribers without the passcode see ciphertext only.
+- **Passcode rooms.** Passcode is optional. With one, it derives an AES-GCM key (PBKDF2, room-bound salt) that seals all SDP and ICE signaling. Without one, the room code alone admits the guest and signaling uses a room-bound key.
 - **Server-issued roles.** Host and guest tokens are issued by the API and re-verified before the booth opens. The `role` URL parameter is never trusted.
 - **Rate limiting.** Postgres-backed counters (`consume_rate_limit` RPC) on every public endpoint. No external limiter service.
 - **Cleanup cron.** Daily sweep of expired rooms at 04:00 UTC, gated by `CRON_SECRET`.

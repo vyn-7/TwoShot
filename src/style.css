@@ -3431,3 +3431,107 @@ body.welcome-pending #boot-screen {
 .lobby-solo-row {
   margin: 0 0 1rem;
 }
+
+/* ---- Switch (background removal) -----------------------------------------
+   Real toggle: track + knob, aria-checked drives the knob position. */
+.switch,
+.switch-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  font: inherit;
+}
+
+.switch-track {
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--paper-2);
+  position: relative;
+  flex: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: left 0.15s ease, background 0.15s ease;
+}
+
+.switch[aria-checked='true'] .switch-track,
+.switch-btn[aria-checked='true'] .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch[aria-checked='true'] .switch-knob,
+.switch-btn[aria-checked='true'] .switch-knob {
+  left: 22px;
+  background: #ffffff;
+}
+
+.switch-label {
+  font-size: 0.82rem;
+  color: var(--dim);
+}
+
+/* ---- Frame layout tiles (finish editor) ---------------------------------- */
+.frame-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.frame-tile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  padding: 0.55rem 0.4rem 0.45rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.frame-tile.is-active {
+  border-color: var(--accent);
+  background: var(--paper-2);
+}
+
+.frame-diagram {
+  display: grid;
+  gap: 2px;
+  width: 40px;
+}
+
+.frame-diagram span {
+  display: block;
+  height: 8px;
+  background: currentColor;
+  opacity: 0.55;
+  border-radius: 2px;
+}
+
+.frame-tile.is-active .frame-diagram span {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.frame-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}

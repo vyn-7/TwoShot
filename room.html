@@ -73,7 +73,6 @@
       <p id="error-message"></p>
       <div class="btnrow">
         <button id="retry-btn" type="button" class="btn btn-primary">Try again</button>
-        <a class="btn btn-ghost" href="/">Back to lobby</a>
       </div>
     </div>
 
@@ -101,7 +100,7 @@
               <span id="session-timer" class="session-timer"><span id="session-timer-fill"></span></span>
               <span id="session-timer-text" class="session-timer-text mono"></span>
             </div>
-            <button id="bg-toggle-btn" class="btn btn-small hidden" type="button" aria-pressed="true">Background removal on</button>
+            <button id="bg-toggle-btn" class="switch-btn hidden" type="button" role="switch" aria-checked="true" aria-pressed="true" aria-label="Background removal"><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span><span class="switch-label">Removal on</span></button>
             <button id="scene-open" class="btn btn-small scene-toggle" type="button" aria-expanded="false" aria-controls="scene-drawer">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M3 8.5h3l1.5-2.5h9L18 8.5h3v11H3z"/></svg>
               <span id="scene-label">Scene</span>
@@ -196,9 +195,6 @@
             <h2>Choose photos</h2>
             <p id="selection-counter" class="sub"></p>
           </div>
-          <div class="review-tools">
-            <button id="review-stage-btn" class="btn btn-quiet btn-small" type="button">Back to camera</button>
-          </div>
         </div>
 
         <p id="burst-waiting" class="sub hidden">Receiving photos…</p>
@@ -227,10 +223,6 @@
                   <span>Download recap video</span>
                   <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>
                 </button>
-              </div>
-              <div class="finish-secondary">
-                <button id="back-to-selection-btn" class="btn btn-small" type="button">Choose photos</button>
-                <button id="retake-btn" class="btn btn-small" type="button">Retake</button>
               </div>
               <div id="recap-progress-container" class="meter hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Video progress">
                 <div id="recap-bar" class="meter-fill"></div>
@@ -263,9 +255,9 @@
       </div>
       <h3 class="grouplabel">Paper</h3>
       <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Strip theme"></div>
-      <div id="orientation-section">
-        <h3 class="grouplabel" id="orientation-label">Shape</h3>
-        <div id="strip-orientation-picker" class="choices" role="group" aria-labelledby="orientation-label"></div>
+      <div id="frame-section">
+        <h3 class="grouplabel" id="frame-label">Frames</h3>
+        <div id="strip-frame-picker" class="frame-grid" role="group" aria-labelledby="frame-label"></div>
       </div>
       <div class="caption-field">
         <label for="strip-caption-input">Caption</label>
@@ -295,7 +287,7 @@
         </div>
         <div id="welcome-bg-row" class="welcome-bg-row hidden">
           <span id="welcome-bg-label">Background removal</span>
-          <button id="welcome-bg-toggle" type="button" class="btn btn-small" aria-pressed="true" aria-labelledby="welcome-bg-label">On</button>
+          <button id="welcome-bg-toggle" type="button" class="switch" role="switch" aria-checked="true" aria-pressed="true" aria-labelledby="welcome-bg-label"><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span></button>
         </div>
         <h3 class="welcome-layout-title">Layout</h3>
         <div id="welcome-layouts" class="welcome-layouts" role="group" aria-label="Strip layout"></div>

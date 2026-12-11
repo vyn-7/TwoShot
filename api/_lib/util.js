@@ -15,8 +15,21 @@ export function generateRoomId(len = ROOM_ID_LENGTH) {
   return id;
 }
 
+// Sentinel stored in passcode_hash for rooms created without a passcode.
+// Such rooms are open: anyone with the room code may claim the guest slot.
+// The code itself is the capability, same as before for passcode rooms
+// once the passcode check passes.
+export const OPEN_ROOM_HASH = 'open-room$v1';
+
+export function isOpenRoomHash(stored) {
+  return stored === OPEN_ROOM_HASH;
+}
+
 export function validatePasscode(passcode) {
-  if (typeof passcode !== 'string') return 'Passcode is required.';
+  // Optional: omitted, null, or blank means an open room. A provided
+  // passcode must still meet length bounds.
+  if (passcode === undefined || passcode === null || passcode === '') return null;
+  if (typeof passcode !== 'string') return 'Passcode must be text.';
   if (passcode.length < MIN_PASSCODE_LENGTH) {
     return `Passcode must be at least ${MIN_PASSCODE_LENGTH} characters.`;
   }
@@ -24,6 +37,10 @@ export function validatePasscode(passcode) {
     return `Passcode must be at most ${MAX_PASSCODE_LENGTH} characters.`;
   }
   return null;
+}
+
+export function normalizePasscode(passcode) {
+  return typeof passcode === 'string' ? passcode : '';
 }
 
 // Passcodes and role tokens are stored server-side, and the rooms row is
@@ -60,7 +77,10 @@ function verifyScrypt(passcode, stored) {
 }
 
 export function verifyPasscode(passcode, stored) {
-  if (typeof passcode !== 'string' || typeof stored !== 'string') return false;
+  if (typeof stored !== 'string') return false;
+  // Open rooms never compare a passcode.
+  if (stored === OPEN_ROOM_HASH) return true;
+  if (typeof passcode !== 'string') return false;
   // Never run the KDF for oversized input: the join endpoint is anonymous.
   if (passcode.length > MAX_PASSCODE_LENGTH) return false;
 
