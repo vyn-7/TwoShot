@@ -9,6 +9,7 @@ import {
   computeBlendAlpha,
   createSegmenter,
   extractPersonMask,
+  markGpuBroken,
   refineMask
 } from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
@@ -587,6 +588,7 @@ function armSegWatchdog() {
       return;
     }
     segRecoveries += 1;
+    markGpuBroken();
     console.warn('Segmentation watchdog: rebuilding segmenter after stall.');
     segBusy = false;
     const old = segState.getSegmenter();
@@ -697,9 +699,11 @@ async function startSession(roomWatcher) {
       const stale = live.some((sl) => now - (sl.lastSegAt || 0) > 1500);
       if (!stale) return;
       segBusy = false;
+      markGpuBroken();
       const old = segmenter;
       segmenter = null;
       try { old?.close?.(); } catch {}
+      segClock = 1;
       createSegmenter({ preferGpu: false })
         .then((fresh) => { if (previewActive) segmenter = fresh; })
         .catch((err) => console.warn('Context-loss rebuild failed:', err?.message));
@@ -2097,8 +2101,40 @@ async function startSession(roomWatcher) {
       });
     } catch (err) {
       segBusy = false;
-      console.warn('Segmentation frame failed:', err);
+      onSegmentFrameError(err);
     }
+  }
+
+  // A thrown frame error (timestamp mismatch, dead graph) means this
+  // segmenter instance will never accept another frame usefully.
+  // Rebuild ONCE on CPU and stay quiet — the old code logged every
+  // ~16ms, flooding the console and burning the main thread (the user
+  // felt this as the background remover "delaying").
+  let segErrorRebuildArmed = true;
+  function onSegmentFrameError(err) {
+    const msg = String(err?.message || err);
+    if (!msg.includes('timestamp') && !msg.includes('Graph has errors')) {
+      console.warn('Segmentation frame failed:', err);
+      return;
+    }
+    if (!segErrorRebuildArmed) return; // already rebuilding; stay silent
+    segErrorRebuildArmed = false;
+    console.warn('Segmentation graph poisoned (timestamp/dead graph); rebuilding on CPU once.');
+    markGpuBroken();
+    const old = segmenter;
+    segmenter = null;
+    try { old?.close?.(); } catch {}
+    segBusy = false;
+    segClock = 1;
+    createSegmenter({ preferGpu: false })
+      .then((fresh) => {
+        if (previewActive) segmenter = fresh;
+        segErrorRebuildArmed = true;
+      })
+      .catch((rebuildErr) => {
+        console.warn('CPU segmenter rebuild failed:', rebuildErr?.message);
+        segErrorRebuildArmed = true;
+      });
   }
 
   function refinedEntries() {

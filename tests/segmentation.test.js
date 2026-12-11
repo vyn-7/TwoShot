@@ -147,3 +147,25 @@ test('getMaskDebug reflects the latest extraction', () => {
   assert.equal(dbg.means.length, 2);
 });
 
+
+test('GPU latch: markGpuBroken persists until test reset', async () => {
+  const seg = await import('../src/segmentation.js');
+  seg.resetGpuLatchForTests();
+  const { isGpuBroken, markGpuBroken } = seg;
+  assert.equal(isGpuBroken(), false);
+  markGpuBroken();
+  assert.equal(isGpuBroken(), true);
+  seg.resetGpuLatchForTests();
+  assert.equal(isGpuBroken(), false);
+});
+
+test('probe timestamp invariant: room clock starts at 1, probe uses 0 (regression)', async () => {
+  // MediaPipe VIDEO timestamps must strictly increase PER GRAPH.
+  // Old probe used performance.now() (~4.18M per user log), poisoning
+  // every real frame (segClock 1..N) until watchdog recovery.
+  const room = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/room.js', import.meta.url), 'utf8'));
+  assert.match(room, /let segClock = 1/);
+  const segSrc = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/segmentation.js', import.meta.url), 'utf8'));
+  assert.ok(!segSrc.includes('segmentForVideo(probe, performance.now()'), 'probe must not use performance.now()');
+  assert.ok(segSrc.includes('segmentForVideo(probe, 0,'), 'probe must use timestamp 0');
+});

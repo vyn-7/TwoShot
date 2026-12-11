@@ -23,6 +23,14 @@ export function hasUsableWebGL() {
   }
 }
 
+// Latched once GPU is proven dead (context lost or probe unresponsive):
+// probing again on every rebuild just re-poisons the fast path. Exported
+// reset for tests only.
+let gpuBroken = false;
+export function resetGpuLatchForTests() { gpuBroken = false; }
+export function isGpuBroken() { return gpuBroken; }
+export function markGpuBroken() { gpuBroken = true; }
+
 export async function createSegmenter({ preferGpu = true } = {}) {
   const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
   const options = (delegate) => ({
@@ -31,29 +39,34 @@ export async function createSegmenter({ preferGpu = true } = {}) {
     outputCategoryMask: false,
     outputConfidenceMasks: true
   });
-  if (preferGpu && hasUsableWebGL()) {
+  if (preferGpu && !gpuBroken && hasUsableWebGL()) {
     try {
       const gpuSeg = await ImageSegmenter.createFromOptions(vision, options('GPU'));
-      // Cheap liveness check: some drivers pass creation then lose the
-      // context on first use. Segment a 2x2 blank canvas once; if the
-      // callback never fires within 3s, drop to CPU immediately instead
-      // of waiting for the room watchdog.
+      // Liveness check: some drivers pass creation, then lose the context
+      // on first use. Probe with timestamp 0 — strictly below the room's
+      // segClock (starts at 1). MediaPipe VIDEO mode requires strictly
+      // increasing timestamps per graph; probing with performance.now()
+      // (~4M) poisons every subsequent real frame ("received 1000" errors
+      // + watchdog-only recovery = the reported delay). If the probe
+      // callback never fires within 3s, latch GPU broken and go CPU.
       const alive = await new Promise((resolve) => {
         const probe = document.createElement('canvas');
         probe.width = 2; probe.height = 2;
         let done = false;
         const timer = setTimeout(() => { if (!done) { done = true; resolve(false); } }, 3000);
         try {
-          gpuSeg.segmentForVideo(probe, performance.now(), () => {
+          gpuSeg.segmentForVideo(probe, 0, () => {
             if (!done) { done = true; clearTimeout(timer); resolve(true); }
           });
         } catch { if (!done) { done = true; clearTimeout(timer); resolve(false); } }
       });
       if (alive) return gpuSeg;
-      console.warn('GPU segmenter unresponsive on probe, falling back to CPU.');
+      gpuBroken = true;
+      console.warn('GPU segmenter unresponsive on probe, latching GPU broken, falling back to CPU.');
       try { gpuSeg.close?.(); } catch {}
     } catch (err) {
-      console.warn('GPU segmenter failed, falling back to CPU:', err?.message);
+      gpuBroken = true;
+      console.warn('GPU segmenter failed, latching GPU broken, falling back to CPU:', err?.message);
     }
   }
   return ImageSegmenter.createFromOptions(vision, options('CPU'));
