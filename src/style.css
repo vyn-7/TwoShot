@@ -2076,7 +2076,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 
 .finish-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
   gap: clamp(1.2rem, 3vw, 2.5rem);
   align-items: start;
 }
@@ -2089,7 +2089,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   border-radius: 18px;
   padding: 1.2rem;
   min-height: 0;
-  height: min(calc(100dvh - 150px), 780px);
+  height: min(calc(100dvh - 150px), 680px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3346,4 +3346,68 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   .strip-preview-panel {
     order: 1;
   }
+}
+
+/* ---- Paper & shape corner launcher (FAB) ---------------------------------
+   Fixed to the screen corner, zero layout space. The finish grid no
+   longer reserves a column for it, so horizontal strips can safely use
+   the full width. Chevron rotates when the popover is open. */
+.strip-editor-fab {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  z-index: 115;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.strip-editor-fab.hidden {
+  display: none;
+}
+
+.strip-editor-fab-hint {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.strip-editor-fab-chevron {
+  transition: transform 0.18s ease;
+}
+
+.strip-editor-fab[aria-expanded='true'] .strip-editor-fab-chevron {
+  transform: rotate(90deg);
+}
+
+@media (max-width: 640px) {
+  .strip-editor-fab-label {
+    display: none;
+  }
+
+  .strip-editor-fab {
+    padding: 0.7rem 0.8rem;
+  }
+}
+
+/* Wide strips: preview column spans the whole finish grid. */
+.finish-grid:has(.strip-canvas[data-wide='true']) .strip-preview-col {
+  grid-column: 1 / -1;
+}
+
+.finish-grid:has(.strip-canvas[data-wide='true']) .finish-controls {
+  grid-column: 1 / -1;
 }

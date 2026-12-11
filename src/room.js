@@ -183,7 +183,7 @@ inviteDialog?.addEventListener('click', (e) => {
 });
 
 const stripEditorHint = $('strip-editor-hint');
-const stripEditorBtn = $('strip-editor-btn');
+const stripEditorBtn = $('strip-editor-fab');
 const stripEditorPop = $('strip-editor');
 const stripEditorClose = $('strip-editor-close');
 let stripEditorOpen = false;
@@ -193,13 +193,13 @@ function positionStripEditor() {
   const btn = stripEditorBtn.getBoundingClientRect();
   const pop = stripEditorPop.getBoundingClientRect();
   const margin = 12;
-  let left = btn.left;
-  let top = btn.bottom + 8;
-  // keep inside viewport (corner popover, never off-screen)
+  // FAB sits bottom-right: popover opens above it, right-aligned.
+  let left = btn.right - pop.width;
+  let top = btn.top - pop.height - 8;
   left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
-  if (top + pop.height > window.innerHeight - margin) top = Math.max(margin, btn.top - pop.height - 8);
+  if (top < margin) top = Math.min(btn.bottom + 8, window.innerHeight - pop.height - margin);
   stripEditorPop.style.left = `${Math.round(left)}px`;
-  stripEditorPop.style.top = `${Math.round(top)}px`;
+  stripEditorPop.style.top = `${Math.round(Math.max(margin, top))}px`;
 }
 
 function setStripEditorOpen(open) {
@@ -1222,6 +1222,12 @@ async function startSession(roomWatcher) {
       }
     },
     onDataFrame(blob, index, total) {
+      // Guest review preview: keep render loop + segmentation alive so
+      // faces reappear in the mini preview while picking photos.
+      if (reviewStageArea && !reviewStageArea.classList.contains('hidden')) {
+        previewActive = true;
+        startRenderLoop();
+      }
       if (!Number.isInteger(index) || index < 0 || index >= 16) return;
       capturedFrames[index] = blob;
       expectedFrameCount = Math.max(expectedFrameCount, total);
@@ -1488,6 +1494,15 @@ async function startSession(roomWatcher) {
     if (runId !== captureRunId) return;
 
     framesReady = true;
+    // Drop frozen masks captured during the countdown stall: if a slot's
+    // mask is older than the session, force re-acquisition in review
+    // instead of compositing an empty mask (invisible face).
+    for (const slot of [slots.host, slots.guest]) {
+      if (slot.lastMask && performance.now() - (slot.lastSegAt || 0) > 5000) {
+        slot.lastMask = null;
+        slot.lastSegAt = 0;
+      }
+    }
     showReviewScreen();
     maybeAutoSelect();
     if (role === 'host') sendCanonicalFrames();
@@ -1513,13 +1528,17 @@ async function startSession(roomWatcher) {
     // Keep a live mini preview during review so both people can talk
     // and judge frames against how they looked. Render loop below
     // draws to reviewCompositor while review is open.
-    if (reviewCanvas && !reviewCompositor) {
-      reviewCompositor = createCompositor(reviewCanvas, 1280, 720, true);
+    if (reviewCanvas) {
+      if (!reviewCompositor) {
+        reviewCompositor = createCompositor(reviewCanvas, 1280, 720, true);
+      }
+      // Scene may have changed since first review; always re-sync.
       reviewCompositor.setBackground(currentBackground);
       reviewCompositor.setLayout(compositor.getLayout());
     }
     reviewStageArea?.classList.remove('hidden');
     previewActive = true; // render loop continues (draws review stage)
+    startRenderLoop();
     stageArea.classList.add('hidden');
     roomShellEl?.classList.add('hidden');
     setDrawer(false);
@@ -1639,6 +1658,7 @@ async function startSession(roomWatcher) {
     confirmSelectionBtn.classList.add('hidden');
     selectionPhaseEl.classList.add('hidden');
     stripCustomizationEl.classList.remove('hidden');
+    stripEditorBtn?.classList.remove('hidden');
     renderThemePicker();
     renderOrientationPicker();
     stripCaptionInput.value = currentCaption;
@@ -1653,6 +1673,8 @@ async function startSession(roomWatcher) {
   $('back-to-selection-btn')?.addEventListener('click', () => {
     selectionConfirmed = false;
     stripCustomizationEl.classList.add('hidden');
+    stripEditorBtn?.classList.add('hidden');
+    setStripEditorOpen(false);
     selectionPhaseEl.classList.remove('hidden');
     confirmSelectionBtn.disabled = false;
     buildBurstGrid();
@@ -1974,6 +1996,7 @@ async function startSession(roomWatcher) {
     selectionPhaseEl.classList.remove('hidden');
     stageArea.classList.remove('hidden');
     stripCustomizationEl.classList.add('hidden');
+    stripEditorBtn?.classList.add('hidden');
     previewActive = true;
     startRenderLoop();
     sessionActive = false;
@@ -2184,6 +2207,18 @@ async function startSession(roomWatcher) {
     if (!previewActive || document.hidden) {
       rafId = null;
       return;
+    }
+    // Review mini-preview runs on this same loop. If it ever dies
+    // (hidden tab, thrown frame), coming back to review must restart
+    // it — otherwise faces vanish after capture while stills look fine.
+    if (reviewStageArea && !reviewStageArea.classList.contains('hidden') && !reviewCompositor) {
+      try {
+        reviewCompositor = createCompositor(reviewCanvas, 1280, 720, true);
+        reviewCompositor.setBackground(currentBackground);
+        reviewCompositor.setLayout(compositor.getLayout());
+      } catch (err) {
+        console.warn('Review compositor recreate failed:', err?.message);
+      }
     }
     rafId = requestAnimationFrame(frame);
     const t = now || performance.now();
