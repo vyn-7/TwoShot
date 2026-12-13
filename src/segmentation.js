@@ -157,33 +157,6 @@ export function computeBlendAlpha(prev, cur) {
   return meanAbsDiff(prev, cur) > MOTION_BLEND_DIFF ? 0.96 : 0.82;
 }
 
-// Per-pixel temporal blend. Global alpha either ghosts motion or lets
-// flicker sever thin limbs. Here: pixels where the new mask dropped but
-// BOTH neighbours along the row agree it was body are rescued; pixels the
-// person clearly left (no support) fade in one frame, not slowly.
-export function blendMasks(prev, cur, width, height) {
-  const n = width * height;
-  const out = new Float32Array(n);
-  if (!prev || prev.length !== n) { out.set(cur); return out; }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const c = cur[i] ?? 0;
-      const p = prev[i] ?? 0;
-      if (c >= p) { out[i] = c; continue; }
-      // dropped confidence: keep a little only with neighbour support
-      const left = x > 0 ? (cur[i - 1] ?? 0) : 0;
-      const right = x < width - 1 ? (cur[i + 1] ?? 0) : 0;
-      const up = y > 0 ? (cur[i - width] ?? 0) : 0;
-      const down = y < height - 1 ? (cur[i + width] ?? 0) : 0;
-      const support = (left > 0.3) + (right > 0.3) + (up > 0.3) + (down > 0.3);
-      if (support >= 2) out[i] = Math.max(c, p * 0.45);
-      else out[i] = Math.max(c, p * 0.12);
-    }
-  }
-  return out;
-}
-
 // Contrast curve for model confidences. Selfie-segmenter edges are soft;
 // compositing that softness verbatim leaves a translucent background halo.
 // This S-curve kills only the deepest fringe, keeps the midpoint, and
@@ -246,102 +219,30 @@ export function getMaskDebug() {
   };
 }
 
-// Keep only the largest 8-connected foreground component. Selfie models
-// occasionally fire on background objects (a chair, a plant, a poster):
-// those islands show as stray body parts floating in the cutout. The
-// person is by far the largest blob; everything else is noise. Diagonal
-// (8-way) connectivity keeps arms/hair chains intact.
-export function keepLargestPersonComponent(data, width, height) {
+// Stateful temporal stabilizer (the ONLY temporal step).
+// The model flip-flops soft pixels frame to frame; compositing that
+// verbatim is the flicker. Rules, per pixel:
+//   rising  (cur > prev): enter at 45% speed - new specks stay faint
+//     for a frame or two, so one-frame background pops never reach
+//     full strength.
+//   falling (cur < prev): hold - decay at 0.22/frame toward cur, so a
+//     flickering arm (0.12 for a frame) never drops below ~0.78, while
+//     a real departure still reaches exactly 0 within ~5 frames.
+// Steady pixels pass through untouched. No neighbour logic, no blur.
+export function stabilizeMask(prev, cur, width, height) {
   const n = width * height;
   const out = new Float32Array(n);
-  if (n === 0) return out;
-  const seen = new Uint8Array(n);
-  let best = null;
-  let bestSize = 0;
-  const fg = (i) => (data[i] ?? 0) > 0.08;
-  for (let start = 0; start < n; start++) {
-    if (seen[start] || !fg(start)) continue;
-    // BFS this component, recording members only if it wins.
-    const members = [];
-    const stack = [start];
-    seen[start] = 1;
-    while (stack.length) {
-      const i = stack.pop();
-      members.push(i);
-      const x = i % width;
-      const y = (i - x) / width;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          const xx = x + dx; const yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
-          const j = yy * width + xx;
-          if (!seen[j] && fg(j)) { seen[j] = 1; stack.push(j); }
-        }
-      }
+  if (!prev || prev.length !== n) { out.set(cur); return out; }
+  for (let i = 0; i < n; i++) {
+    const c = cur[i] ?? 0;
+    const p = prev[i] ?? 0;
+    if (c >= p) out[i] = p + (c - p) * 0.45;
+    else {
+      const held = p - 0.22;
+      out[i] = held > c ? held : c;
+      if (out[i] < 0.12) out[i] = c; // snap the last step: never leave residue
     }
-    if (members.length > bestSize) { bestSize = members.length; best = members; }
   }
-  if (!best) return out;
-  for (const i of best) out[i] = data[i] ?? 0;
-  return out;
-}
-
-
-// Remove one-pixel-wide terminal spikes while preserving limbs that are
-// at least two pixels wide. Iterative endpoint peeling: a pixel is peeled
-// when it has at most one 4-connected foreground neighbour (a spike tip),
-// except straight diagonal pass-throughs (0 four-neighbours, 2 diagonal
-// neighbours) which are kept. Two-pixel-wide wrists/hands have >=2
-// four-neighbours at their ends and survive; 1px noise tails peel away.
-// Masks with <16 foreground pixels are returned untouched (too small to
-// judge thinness; usableMask() falls back to raw feed for those anyway).
-export function pruneThinAppendages(data, width, height) {
-  const n = width * height;
-  const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) out[i] = data[i] ?? 0;
-  let fgTotal = 0;
-  for (let i = 0; i < n; i++) if ((data[i] ?? 0) > 0.08) fgTotal++;
-  if (fgTotal < 16) return out;
-  const isFg = (arr, x, y) => x >= 0 && y >= 0 && x < width && y < height && (arr[y * width + x] ?? 0) > 0.08;
-  for (let iter = 0; iter < 6; iter++) {
-    const peel = [];
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = y * width + x;
-        if (!isFg(out, x, y)) continue;
-        let four = 0;
-        if (isFg(out, x + 1, y)) four++;
-        if (isFg(out, x - 1, y)) four++;
-        if (isFg(out, x, y + 1)) four++;
-        if (isFg(out, x, y - 1)) four++;
-        if (four > 1) continue;
-        if (four === 0) {
-          let eight = 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            if (!dx && !dy) continue;
-            if (isFg(out, x + dx, y + dy)) eight++;
-          }
-          if (eight === 2) continue; // diagonal pass-through, keep
-          if (eight > 2) continue;   // embedded, keep
-        }
-        peel.push(i);
-      }
-    }
-    if (!peel.length) break;
-    for (const i of peel) out[i] = 0;
-  }
-  return out;
-}
-
-// Explicit no-fill pass for enclosed background gaps. refineMask no longer
-// closes holes; this function documents/asserts that contract by returning
-// the mask unchanged except zeroing any pixel that was filled only by a
-// previous hole-close step. Kept as a named pure step so tests pin the
-// wrist-to-bicep gap behaviour.
-export function preserveEnclosedHoles(data, width, height) {
-  const out = new Float32Array(data.length);
-  out.set(data);
   return out;
 }
 
@@ -388,32 +289,6 @@ export function suppressBackgroundColoredFringe(rgb, mask, width, height, opts =
   return out;
 }
 
-
-// Bilinear resample of a confidence mask to a new size (guided upsampling
-// path). Pure; used to bring the model mask to analysis resolution before
-// the guided filter runs.
-export function resampleMask(data, srcW, srcH, dstW, dstH) {
-  const out = new Float32Array(dstW * dstH);
-  if (!srcW || !srcH) return out;
-  for (let y = 0; y < dstH; y++) {
-    const sy = ((y + 0.5) * srcH) / dstH - 0.5;
-    const y0 = Math.max(0, Math.floor(sy));
-    const y1 = Math.min(srcH - 1, y0 + 1);
-    const fy = Math.max(0, Math.min(1, sy - y0));
-    for (let x = 0; x < dstW; x++) {
-      const sx = ((x + 0.5) * srcW) / dstW - 0.5;
-      const x0 = Math.max(0, Math.floor(sx));
-      const x1 = Math.min(srcW - 1, x0 + 1);
-      const fx = Math.max(0, Math.min(1, sx - x0));
-      const a = data[y0 * srcW + x0] ?? 0;
-      const b = data[y0 * srcW + x1] ?? 0;
-      const c = data[y1 * srcW + x0] ?? 0;
-      const d = data[y1 * srcW + x1] ?? 0;
-      out[y * dstW + x] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
-    }
-  }
-  return out;
-}
 
 // Guided filter (He et al.) of alpha using RGB as guide. In flat-colour
 // regions alpha is averaged (clean matte); across a real colour edge the
@@ -474,33 +349,6 @@ export function guidedFilterMask(mask, rgb, width, height, opts = {}) {
   return out;
 }
 
-// Restore soft bridges the component threshold severed: pixels with
-// confidence >= 0.18 that touch the kept body (within 2px) are put back
-// at their original value; isolated soft specks stay removed.
-export function restoreThinBridges(data, width, height) {
-  const n = width * height;
-  const out = new Float32Array(n);
-  const strong = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if ((data[i] ?? 0) > 0.45) strong[i] = 1;
-  // spread strong support by 2px (Chebyshev)
-  const support = new Uint8Array(n);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    if (!strong[y * width + x]) continue;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
-      support[yy * width + xx] = 1;
-    }
-  }
-  for (let i = 0; i < n; i++) {
-    const v = data[i] ?? 0;
-    if (v > 0.45) out[i] = v;
-    else if (v >= 0.18 && support[i]) out[i] = v;
-    else out[i] = 0;
-  }
-  return out;
-}
-
 // Capture-time refinement. The live loop runs at higher resolution now,
 // but a still still gets one clean pass: sharpen the confidence curve,
 // drop low fringe, de-speckle, close 1px holes, then halve lone fringe
@@ -511,57 +359,26 @@ export function refineMask(data, width, height, rgb = null) {
   const n = width * height;
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = sharpened[i];
-  // De-speckle: isolated foreground pixel with no foreground neighbour dies.
+  // De-speckle ONLY: a lone strong pixel with zero strong neighbours is
+  // model noise. Everything else - thin arms, holes, tendrils - is the
+  // model's call and stays. Destructive geometry steps used to live
+  // here (largest-component delete, endpoint peel, edge trim); each one
+  // amputated real body parts, so they are gone for good.
   const src = Float32Array.from(out);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
-      if (src[i] <= 0) continue;
+      if (src[i] <= 0.4) continue;
       let nb = 0;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (!dx && !dy) continue;
           const xx = x + dx; const yy = y + dy;
           if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
-          if (src[yy * width + xx] > 0.4) nb++;
+          if (src[yy * width + xx] > 0.4) { nb++; break; }
         }
       }
       if (nb === 0) out[i] = 0;
-    }
-  }
-  // NEVER fill enclosed holes: a wrist touching the bicep encloses real
-  // background. Filling it paints background as body. Holes stay holes.
-  const preserved = preserveEnclosedHoles(out, width, height);
-  for (let i = 0; i < n; i++) out[i] = preserved[i];
-  // Drop every component except the person (stray background islands).
-  const largest = keepLargestPersonComponent(out, width, height);
-  for (let i = 0; i < n; i++) out[i] = largest[i];
-  // Restore soft bridges severed by thresholds, then prune 1px spikes only.
-  const bridged = restoreThinBridges(out, width, height);
-  for (let i = 0; i < n; i++) out[i] = bridged[i];
-  const pruned = pruneThinAppendages(out, width, height);
-  for (let i = 0; i < n; i++) {
-    // Prune is destructive to 1-2px limbs at model res; only accept it
-    // where it removes isolated tips (value dropped to 0 near body). Keep
-    // bridged values elsewhere so wrists are never erased by morphology.
-    out[i] = pruned[i] > 0 ? pruned[i] : (bridged[i] > 0.45 ? bridged[i] : pruned[i]);
-  }
-  // Edge trim: a mid-confidence pixel (>=2 background neighbours) is mostly
-  // room colour blended over the subject. Halve it; solid neighbours stay.
-  const src3 = Float32Array.from(out);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const v = src3[i];
-      if (!(v > 0.05 && v < 0.85)) continue;
-      let bg = 0;
-      const neigh = [[1,0],[-1,0],[0,1],[0,-1]];
-      for (const [dx, dy] of neigh) {
-        const xx = x + dx; const yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= width || yy >= height) { bg++; continue; }
-        if (src3[yy * width + xx] < 0.1) bg++;
-      }
-      if (bg >= 2) out[i] = v * (bg >= 3 ? 0.55 : 0.75);
     }
   }
   if (rgb) {

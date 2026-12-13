@@ -3,18 +3,13 @@ import assert from 'node:assert/strict';
 import {
   MASK_PARITY_MARGIN,
   MOTION_BLEND_DIFF,
-  blendMasks,
+  stabilizeMask,
   computeBlendAlpha,
   extractPersonMask,
   getMaskDebug,
   meanAbsDiff,
   pickMaskIndex,
   guidedFilterMask,
-  keepLargestPersonComponent,
-  pruneThinAppendages,
-  resampleMask,
-  restoreThinBridges,
-  preserveEnclosedHoles,
   refineMask,
   resetMaskParityForTests,
   segmentationCanvasSize,
@@ -195,7 +190,7 @@ test('sharpenConfidenceMask suppresses fringe and solidifies core', () => {
   for (let i = 1; i < out.length; i++) assert.ok(out[i] >= out[i - 1], 'must be monotonic');
 });
 
-test('refineMask trims edge fringe next to background', () => {
+test('refineMask keeps edge fringe after sharpen', () => {
   const w = 5;
   const h = 5;
   const d = new Float32Array(w * h);
@@ -204,79 +199,22 @@ test('refineMask trims edge fringe next to background', () => {
   const out = refineMask(d, w, h);
   assert.equal(out.data[2 * w + 2], 1);
   assert.ok(out.data[2 * w + 1] > 0, 'fringe should survive faintly, not vanish');
-  assert.ok(out.data[2 * w + 1] > 0.3 && out.data[2 * w + 1] < 0.45, `fringe should be trimmed from ~0.77, got ${out.data[2 * w + 1]}`);
+  assert.ok(out.data[2 * w + 1] > 0.6, `fringe kept after sharpen (no destructive trim), got ${out.data[2 * w + 1]}`);
 });
 
 
-test('keepLargestPersonComponent removes stray background islands', () => {
-  const w = 9; const h = 5;
-  const d = new Float32Array(w * h);
-  const set = (x, y, v) => { d[y * w + x] = v; };
-  // main person block x=1..3, y=1..3
-  for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) set(x, y, 1);
-  // stray island x=7, y=1..2 (background object misclassified)
-  set(7, 1, 0.9); set(7, 2, 0.9); set(8, 2, 0.8);
-  // tiny speck tied weakly near person must also die (smaller component)
-  set(5, 3, 0.6);
-  const out = keepLargestPersonComponent(d, w, h);
-  assert.equal(out[1 * w + 1], 1, 'person core kept');
-  assert.equal(out[1 * w + 7], 0, 'stray island removed');
-  assert.equal(out[2 * w + 8], 0, 'stray island removed');
-  assert.equal(out[3 * w + 5], 0, 'small speck removed');
-  assert.equal(out[0], 0);
-});
-
-test('keepLargestPersonComponent keeps diagonal body parts connected', () => {
-  const w = 5; const h = 5;
-  const d = new Float32Array(w * h);
-  d[1 * w + 1] = 1; d[2 * w + 2] = 1; d[3 * w + 3] = 1; // diagonal chain (8-connected)
-  const out = keepLargestPersonComponent(d, w, h);
-  assert.equal(out[1 * w + 1], 1);
-  assert.equal(out[2 * w + 2], 1);
-  assert.equal(out[3 * w + 3], 1);
-});
-
-test('keepLargestPersonComponent is identity when mask is already one blob', () => {
-  const d = new Float32Array(16).fill(0.9);
-  const out = keepLargestPersonComponent(d, 4, 4);
-  assert.ok(out.every((v) => Math.abs(v - 0.9) < 1e-6));
-});
 
 
-test('pruneThinAppendages keeps two-pixel wrist, drops one-pixel spike', () => {
-  const w = 11; const h = 9;
-  const d = new Float32Array(w * h);
-  const set = (x, y, v=1) => { d[y*w+x]=v; };
-  // torso/shoulder block
-  for (let y=2;y<=6;y++) for(let x=1;x<=4;x++) set(x,y);
-  // two-pixel-wide wrist reaching toward shoulder
-  set(5,4); set(6,4); set(5,5); set(6,5); set(7,4); set(7,5);
-  // hand/shoulder target block
-  set(8,2); set(9,2); set(8,3); set(9,3);
-  // one-pixel spike off torso
-  set(3,1); set(3,0);
-  const out = pruneThinAppendages(d,w,h);
-  assert.equal(out[4*w+6],1,'two-wide wrist kept');
-  assert.equal(out[5*w+7],1,'two-wide wrist end kept');
-  assert.equal(out[2*w+8],1,'shoulder target kept');
-  assert.equal(out[0*w+3],0,'one-pixel spike pruned');
-  assert.equal(out[1*w+3],0,'one-pixel spike base pruned');
-  assert.equal(out[4*w+2],1,'torso kept');
-});
 
-test('preserveEnclosedHoles keeps wrist-bicep gap transparent', () => {
-  const w = 9; const h = 7;
-  const d = new Float32Array(w*h);
-  // ring: arm outline enclosing a hole at (4,3),(5,3)
-  for(let x=2;x<=6;x++){ d[1*w+x]=1; d[5*w+x]=1; }
-  for(let y=1;y<=5;y++){ d[y*w+2]=1; d[y*w+6]=1; }
-  const out = preserveEnclosedHoles(d,w,h);
-  assert.equal(out[3*w+4],0,'enclosed gap remains transparent');
-  assert.equal(out[3*w+5],0,'enclosed gap remains transparent');
-  assert.equal(out[1*w+4],1,'outline kept');
-});
 
-test('refineMask preserves enclosed hole and prunes spike', () => {
+
+
+
+
+
+
+
+test('refineMask preserves enclosed hole', () => {
   const w=11,h=9; const d=new Float32Array(w*h);
   const set=(x,y,v=1)=>{d[y*w+x]=v;};
   for(let y=2;y<=6;y++) for(let x=1;x<=4;x++) set(x,y);
@@ -292,21 +230,24 @@ test('refineMask preserves enclosed hole and prunes spike', () => {
 });
 
 
-test('blendMasks rescues flickering arm bridge, drops moved-away ghost', () => {
-  const w = 7; const h = 3;
-  const prev = new Float32Array(w*h);
-  const cur = new Float32Array(w*h);
-  // arm row y=1, x=1..5 solid in prev; cur loses x=3 (flicker) but neighbours remain
-  for (let x=1;x<=5;x++) { prev[1*w+x]=1; cur[1*w+x]=1; }
-  cur[1*w+3]=0;
-  const out = blendMasks(prev, cur, w, h);
-  assert.ok(out[1*w+3] >= 0.4, `flicker bridge should survive, got ${out[1*w+3]}`);
-  // ghost: prev arm at x=5 only, cur empty everywhere near it
-  const prev2 = new Float32Array(w*h); prev2[1*w+5]=1;
-  const cur2 = new Float32Array(w*h);
-  const out2 = blendMasks(prev2, cur2, w, h);
-  assert.ok(out2[1*w+5] <= 0.12, `moved-away ghost should drop fast, got ${out2[1*w+5]}`);
+test('stabilizeMask holds flickering arm, softens flickering background, drops sustained departures', () => {
+  const w = 3; const h = 1;
+  const step = (prev, cur) => stabilizeMask(prev, cur, w, h);
+  // arm pixel: solid, then flickers to 0.12 for one frame - must stay mostly present
+  let out = step(new Float32Array([1,0,0]), new Float32Array([0.12,0,0]));
+  assert.ok(out[0] >= 0.45, `flickering arm held, got ${out[0]}`);
+  // background pixel flickers ON for one frame - must enter softly, not full strength
+  out = step(new Float32Array([0,0,0]), new Float32Array([0,0.5,0]));
+  assert.ok(out[1] > 0.1 && out[1] < 0.4, `new background pixel soft, got ${out[1]}`);
+  // sustained departure: arm gone for good - decays to exactly 0 within a few frames
+  let prev = new Float32Array([1,0,0]);
+  for (let f = 0; f < 4; f++) prev = step(prev, new Float32Array([0,0,0]));
+  assert.equal(prev[0], 0, 'departed arm fully released');
+  // steady body untouched, steady background untouched
+  out = step(new Float32Array([1,0,0.9]), new Float32Array([1,0,0.9]));
+  assert.equal(out[0], 1); assert.equal(out[1], 0); assert.ok(out[2] > 0.8);
 });
+
 
 test('suppressBackgroundColoredFringe kills wall-coloured tendril, keeps skin edge', () => {
   const w=7,h=3;
@@ -358,22 +299,6 @@ test('guidedFilterMask sharpens alpha at a real colour edge', () => {
   assert.ok(out[3] < 0.25, `wall side should snap down, got ${out[3]}`);
 });
 
-test('restoreThinBridges keeps 0.35 wrist, drops isolated 0.35 speck', () => {
-  const w=11,h=9; const d=new Float32Array(w*h);
-  const set=(x,y,v=1)=>{d[y*w+x]=v;};
-  for(let y=2;y<=6;y++) for(let x=1;x<=3;x++) set(x,y);
-  set(4,4,0.35); set(5,4,0.35); set(6,4,0.35); set(4,5,0.35); set(5,5,0.35); set(6,5,0.35);
-  for(let y=2;y<=4;y++) for(let x=7;x<=8;x++) set(x,y);
-  set(9,8,0.35); // isolated speck
-  const out=restoreThinBridges(d,w,h);
-  assert.ok(out[4*w+5] >= 0.34, `bridge restored/kept, got ${out[4*w+5]}`);
-  assert.equal(out[8*w+9], 0, 'isolated soft speck removed');
-});
 
-test('resampleMask bilinearly maps a gradient', () => {
-  const src=new Float32Array([0,1]); // 2x1
-  const out=resampleMask(src,2,1,4,1);
-  assert.ok(Math.abs(out[0]-0)<1e-6);
-  assert.ok(Math.abs(out[3]-1)<1e-6);
-  assert.ok(out[1]>0.1 && out[1]<0.6, `interior interp, got ${out[1]}`);
-});
+
+

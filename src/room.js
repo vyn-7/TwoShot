@@ -6,11 +6,10 @@ import {
   guestConnect
 } from './webrtc.js';
 import {
-  blendMasks,
+  stabilizeMask,
   createSegmenter,
   decontaminateEdges,
   extractPersonMask,
-  keepLargestPersonComponent,
   markGpuBroken,
   refineMask,
   segmentationCanvasSize,
@@ -2097,7 +2096,9 @@ async function startSession(roomWatcher, opts = {}) {
 
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;
-    if (prev) extracted.data = blendMasks(prev, extracted.data, extracted.width, extracted.height);
+    if (prev && prev.length === extracted.data.length) {
+      extracted.data = stabilizeMask(prev, extracted.data, extracted.width, extracted.height);
+    }
     return extracted;
   }
 
@@ -2130,12 +2131,10 @@ async function startSession(roomWatcher, opts = {}) {
         try {
           const extracted = extractPersonMask(result);
           if (extracted) {
-            // Component-select on RAW confidence first (soft wrists survive),
-            // then sharpen for display. Order matters: sharpening first
-            // pushed 0.35-confidence arms under the component threshold.
+            // No component selection: keeping only the largest blob deletes
+            // a hand/arm the moment one pixel row drops under threshold.
             extracted.data = sharpenConfidenceMask(
-              keepLargestPersonComponent(extracted.data, extracted.width, extracted.height),
-              extracted.width, extracted.height
+              extracted.data, extracted.width, extracted.height
             );
             const smoothed = smoothMask(slot, extracted);
             const pxLen = smoothed.width * smoothed.height * 4;
