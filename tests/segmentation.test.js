@@ -1,17 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MASK_PARITY_MARGIN,
-  MOTION_BLEND_DIFF,
   stabilizeMask,
-  computeBlendAlpha,
   extractPersonMask,
-  getMaskDebug,
-  meanAbsDiff,
-  pickMaskIndex,
   guidedFilterMask,
   refineMask,
-  resetMaskParityForTests,
   segmentationCanvasSize,
   suppressBackgroundColoredFringe,
   sharpenConfidenceMask,
@@ -28,32 +21,7 @@ function fakeMask(fill, n = 100, w = 10, h = 10) {
   };
 }
 
-test('pickMaskIndex returns 0 for a single mask', () => {
-  assert.equal(pickMaskIndex([0.3], -1, 0, 100), 0);
-});
-
-test('pickMaskIndex picks the sparser mask on a decisive margin', () => {
-  assert.equal(pickMaskIndex([0.2, 0.6], -1, 0, 100), 0);
-  assert.equal(pickMaskIndex([0.6, 0.2], -1, 0, 100), 1);
-});
-
-test('pickMaskIndex holds previous parity through a near-tie', () => {
-  const tie = [0.5, 0.5 + MASK_PARITY_MARGIN / 2];
-  assert.equal(pickMaskIndex(tie, 1, 100, 100), 1);
-  assert.equal(pickMaskIndex(tie, 0, 100, 100), 0);
-});
-
-test('pickMaskIndex re-evaluates on resolution change even in a tie', () => {
-  const tie = [0.5, 0.5 + MASK_PARITY_MARGIN / 2];
-  assert.equal(pickMaskIndex(tie, 1, 64, 100), 0);
-});
-
-test('pickMaskIndex ignores an out-of-range previous pick', () => {
-  assert.equal(pickMaskIndex([0.2, 0.6], 7, 100, 100), 0);
-});
-
-test('extractPersonMask passes a single mask through', () => {
-  resetMaskParityForTests();
+test('extractPersonMask passes a single-mask person channel through', () => {
   const out = extractPersonMask({ confidenceMasks: [fakeMask(0.75)] });
   assert.equal(out.width, 10);
   assert.equal(out.height, 10);
@@ -65,53 +33,54 @@ test('extractPersonMask returns null with no masks', () => {
   assert.equal(extractPersonMask({}), null);
 });
 
-test('extractPersonMask holds parity through ties across consecutive frames', () => {
-  resetMaskParityForTests();
-  // First frame is decisive: person (0.25) vs background (0.75).
-  const first = extractPersonMask({ confidenceMasks: [fakeMask(0.25), fakeMask(0.75)] });
-  assert.ok(first.data.every((v) => v === 0.25));
-  // Next frames are near-ties (diff 1/64 < margin) — the pick must not
-  // flap to index 1 even though the background mean wobbles.
-  for (const bg of [0.515625, 0.484375, 0.53125, 0.5]) {
-    const out = extractPersonMask({ confidenceMasks: [fakeMask(0.5), fakeMask(bg)] });
-    assert.ok(out.data.every((v) => v === 0.5), `flapped on bg=${bg}`);
-  }
+test('extractPersonMask takes 1 - background from multiclass masks', () => {
+  // Category 0 is background; the other five are person classes. A subject
+  // filling most of the frame used to flip the old "sparser mask" picker.
+  const out = extractPersonMask({
+    confidenceMasks: [
+      fakeMask(0.2), // background
+      fakeMask(0.2), // hair
+      fakeMask(0.2), // body skin
+      fakeMask(0.2), // face skin
+      fakeMask(0.1), // clothes
+      fakeMask(0.1)  // accessories
+    ]
+  });
+  assert.ok(out.data.every((v) => Math.abs(v - 0.8) < 1e-6), 'person = 1 - background');
 });
 
-test('meanAbsDiff is 0 for identical masks', () => {
-  const a = new Float32Array([0.1, 0.5, 0.9]);
-  assert.equal(meanAbsDiff(a, a.slice()), 0);
+test('extractPersonMask gates background category to zero', () => {
+  const out = extractPersonMask({
+    confidenceMasks: [fakeMask(0.2, 2, 2, 1), fakeMask(0.2, 2, 2, 1)],
+    categoryMask: { getAsUint8Array: () => new Uint8Array([0, 2]) }
+  });
+  assert.equal(out.data[0], 0, 'background category wins -> transparent');
+  assert.ok(Math.abs(out.data[1] - 0.8) < 1e-6, 'body-skin category keeps soft confidence');
 });
 
-test('meanAbsDiff measures average change', () => {
-  const a = new Float32Array([0, 0, 0, 0]);
-  const b = new Float32Array([1, 1, 0, 0]);
-  assert.equal(meanAbsDiff(a, b), 0.5);
+test('extractPersonMask ignores a mismatched category mask', () => {
+  const out = extractPersonMask({
+    confidenceMasks: [fakeMask(0.25, 4, 2, 2), fakeMask(0.25, 4, 2, 2)],
+    categoryMask: { getAsUint8Array: () => new Uint8Array([0]) }
+  });
+  assert.ok(out.data.every((v) => Math.abs(v - 0.75) < 1e-6));
 });
 
-test('meanAbsDiff on empty masks is 0', () => {
-  assert.equal(meanAbsDiff(new Float32Array(0), new Float32Array(0)), 0);
-});
 
-test('computeBlendAlpha trusts the new mask in motion, smooths when static', () => {
-  const n = 100;
-  const prev = new Float32Array(n).fill(0);
-  const moved = new Float32Array(n).fill(0);
-  for (let i = 0; i < 20; i++) moved[i] = 1; // 20% of pixels flipped
-  assert.ok(meanAbsDiff(prev, moved) > MOTION_BLEND_DIFF);
-  assert.equal(computeBlendAlpha(prev, moved), 0.96);
-
-  const jitter = new Float32Array(n).fill(0);
-  jitter[0] = 0.05; // sub-threshold noise on one pixel
-  assert.ok(meanAbsDiff(prev, jitter) < MOTION_BLEND_DIFF);
-  assert.equal(computeBlendAlpha(prev, jitter), 0.82);
-});
-
-test('computeBlendAlpha is 1 with no usable history', () => {
-  const cur = new Float32Array([0.5]);
-  assert.equal(computeBlendAlpha(null, cur), 1);
-  assert.equal(computeBlendAlpha(undefined, cur), 1);
-  assert.equal(computeBlendAlpha(new Float32Array([0.1, 0.2]), cur), 1);
+test('extractPersonMask keeps a nearly-full-frame subject', () => {
+  // Background is the sparse class here; the old heuristic would have
+  // picked the background and inverted the cutout.
+  const out = extractPersonMask({
+    confidenceMasks: [
+      fakeMask(0.05),
+      fakeMask(0.3),
+      fakeMask(0.3),
+      fakeMask(0.2),
+      fakeMask(0.1),
+      fakeMask(0.05)
+    ]
+  });
+  assert.ok(out.data.every((v) => Math.abs(v - 0.95) < 1e-6));
 });
 
 test('videoFrameCount prefers the decoded-frame counter', () => {
@@ -138,22 +107,6 @@ test('videoFrameCount survives a throwing quality getter', () => {
   assert.equal(videoFrameCount(video), null);
 });
 
-test('getMaskDebug reflects the latest extraction', () => {
-  resetMaskParityForTests();
-  extractPersonMask({ confidenceMasks: [fakeMask(0.75)] });
-  let dbg = getMaskDebug();
-  assert.equal(dbg.maskCount, 1);
-  assert.equal(dbg.means.length, 1);
-  assert.ok(Math.abs(dbg.means[0] - 0.75) < 1e-6);
-
-  extractPersonMask({ confidenceMasks: [fakeMask(0.25), fakeMask(0.75)] });
-  dbg = getMaskDebug();
-  assert.equal(dbg.maskCount, 2);
-  assert.equal(dbg.parity, 0);
-  assert.equal(dbg.means.length, 2);
-});
-
-
 test('GPU latch: markGpuBroken persists until test reset', async () => {
   const seg = await import('../src/segmentation.js');
   seg.resetGpuLatchForTests();
@@ -177,14 +130,15 @@ test('probe timestamp invariant: room clock starts at 1, probe uses 0 (regressio
 });
 
 
-test('sharpenConfidenceMask suppresses fringe and solidifies core', () => {
+test('sharpenConfidenceMask suppresses deep fringe and keeps thin limbs', () => {
   const src = new Float32Array([0, 0.03, 0.08, 0.25, 0.43, 0.65, 0.8, 1]);
   const out = sharpenConfidenceMask(src, 8, 1);
   assert.equal(out[0], 0);
-  assert.equal(out[1], 0);
-  assert.ok(out[2] >= 0 && out[2] < 0.02, `deep fringe should be ~0, got ${out[2]}`);
-  assert.ok(out[4] > 0.55 && out[4] < 0.68, `0.43 should map into the upper-middle band, got ${out[4]}`);
-  assert.ok(out[5] > 0.82, `core should solidify, got ${out[5]}`);
+  assert.ok(out[1] < 0.01, `deep fringe should be ~0, got ${out[1]}`);
+  assert.ok(out[2] < 0.05, `0.08 fringe should stay faint, got ${out[2]}`);
+  assert.ok(out[3] > 0.3 && out[3] < 0.45, `thin limb at 0.25 must survive, got ${out[3]}`);
+  assert.ok(out[4] > 0.7, `0.43 should be mostly solid, got ${out[4]}`);
+  assert.equal(out[5], 1);
   assert.equal(out[6], 1);
   assert.equal(out[7], 1);
   for (let i = 1; i < out.length; i++) assert.ok(out[i] >= out[i - 1], 'must be monotonic');
@@ -230,24 +184,33 @@ test('refineMask preserves enclosed hole', () => {
 });
 
 
-test('stabilizeMask holds flickering arm, softens flickering background, drops sustained departures', () => {
+test('stabilizeMask never lags a decisive limb, damps only uncertain pixels', () => {
   const w = 3; const h = 1;
   const step = (prev, cur) => stabilizeMask(prev, cur, w, h);
-  // arm pixel: solid, then flickers to 0.12 for one frame - must stay mostly present
-  let out = step(new Float32Array([1,0,0]), new Float32Array([0.12,0,0]));
-  assert.ok(out[0] >= 0.45, `flickering arm held, got ${out[0]}`);
-  // background pixel flickers ON for one frame - must enter softly, not full strength
+  // A solid arm appears and disappears on the model's own frame: no ghost.
+  let out = step(new Float32Array([0,0,0]), new Float32Array([1,0,0]));
+  assert.equal(out[0], 1, 'solid limb appears instantly');
+  out = step(new Float32Array([1,0,0]), new Float32Array([0,0,0]));
+  assert.equal(out[0], 0, 'dropped limb is released instantly');
+  // One-frame model dropout to an uncertain value: soften, do not blink out.
+  out = step(new Float32Array([1,0,0]), new Float32Array([0.12,0,0]));
+  assert.ok(out[0] > 0.4, `one-frame dropout held softly, got ${out[0]}`);
+  // Uncertain pixels enter softly, not at full strength.
   out = step(new Float32Array([0,0,0]), new Float32Array([0,0.5,0]));
-  assert.ok(out[1] > 0.1 && out[1] < 0.4, `new background pixel soft, got ${out[1]}`);
-  // sustained departure: arm gone for good - decays to exactly 0 within a few frames
-  let prev = new Float32Array([1,0,0]);
-  for (let f = 0; f < 4; f++) prev = step(prev, new Float32Array([0,0,0]));
-  assert.equal(prev[0], 0, 'departed arm fully released');
-  // steady body untouched, steady background untouched
+  assert.ok(out[1] > 0.2 && out[1] < 0.4, `new uncertain pixel soft, got ${out[1]}`);
+  // A sustained uncertain departure still reaches zero quickly (2 updates,
+  // not the old 4-5 that read as a trailing arm).
+  let prev = new Float32Array([0,0,1]);
+  prev = step(prev, new Float32Array([0,0,0.4]));
+  assert.ok(prev[2] > 0.55 && prev[2] < 0.75, `first release step, got ${prev[2]}`);
+  prev = step(prev, new Float32Array([0,0,0.4]));
+  assert.ok(prev[2] > 0.45 && prev[2] < 0.6, `second release step, got ${prev[2]}`);
+  prev = step(prev, new Float32Array([0,0,0]));
+  assert.equal(prev[2], 0, 'decisive background wins immediately');
+  // Steady pixels pass through untouched.
   out = step(new Float32Array([1,0,0.9]), new Float32Array([1,0,0.9]));
-  assert.equal(out[0], 1); assert.equal(out[1], 0); assert.ok(out[2] > 0.8);
+  assert.equal(out[0], 1); assert.equal(out[1], 0); assert.ok(Math.abs(out[2] - 0.9) < 1e-6);
 });
-
 
 test('suppressBackgroundColoredFringe kills wall-coloured tendril, keeps skin edge', () => {
   const w=7,h=3;

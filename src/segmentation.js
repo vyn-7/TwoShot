@@ -1,6 +1,15 @@
 import { ImageSegmenter, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const WASM_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
+// Selfie Multiclass labels body-skin, face-skin and clothes as their own
+// classes, so a raised arm is part of the person by definition instead of
+// being guessed from a single person/background channel. Categories:
+// 0 background, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 other.
+const MULTICLASS_MODEL =
+  'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+// Fallback only: the binary selfie model segments person vs background in a
+// single confidence channel. Kept for resilience if the multiclass asset
+// cannot be fetched; it is not the primary model.
 const SELFIE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 
@@ -33,15 +42,23 @@ export function markGpuBroken() { gpuBroken = true; }
 
 export async function createSegmenter({ preferGpu = true } = {}) {
   const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-  const options = (delegate) => ({
-    baseOptions: { modelAssetPath: SELFIE_MODEL, delegate },
+  const options = (modelPath, delegate) => ({
+    baseOptions: { modelAssetPath: modelPath, delegate },
     runningMode: 'VIDEO',
-    outputCategoryMask: false,
+    outputCategoryMask: true,
     outputConfidenceMasks: true
   });
+  async function createModel(delegate) {
+    try {
+      return await ImageSegmenter.createFromOptions(vision, options(MULTICLASS_MODEL, delegate));
+    } catch (err) {
+      console.warn('Multiclass segmenter unavailable, falling back to selfie model:', err?.message);
+      return ImageSegmenter.createFromOptions(vision, options(SELFIE_MODEL, delegate));
+    }
+  }
   if (preferGpu && !gpuBroken && hasUsableWebGL()) {
     try {
-      const gpuSeg = await ImageSegmenter.createFromOptions(vision, options('GPU'));
+      const gpuSeg = await createModel('GPU');
       // Liveness check: some drivers pass creation, then lose the context
       // on first use. Probe with timestamp 0 — strictly below the room's
       // segClock (starts at 1). MediaPipe VIDEO mode requires strictly
@@ -69,108 +86,66 @@ export async function createSegmenter({ preferGpu = true } = {}) {
       console.warn('GPU segmenter failed, latching GPU broken, falling back to CPU:', err?.message);
     }
   }
-  return ImageSegmenter.createFromOptions(vision, options('CPU'));
+  return createModel('CPU');
 }
 
-// Mean confidence of a mask — the person mask is normally the sparser
-// one, but a close-up subject can fill most of the frame, so "sparser"
-// alone flaps between the two masks frame to frame (each flip inverts the
-// cutout, which reads as flicker). Near-ties therefore hold the previous
-// pick; only a decisive margin switches it.
-export const MASK_PARITY_MARGIN = 0.05;
-
-function maskMean(mask) {
-  const data = mask.getAsFloat32Array();
-  let sum = 0;
-  for (let i = 0; i < data.length; i++) sum += data[i];
-  return data.length > 0 ? sum / data.length : 0;
-}
-
-// Pure mask-index selection, exported for unit tests. means holds one mean
-// per candidate mask; prevIndex/prevLen describe the previous pick (-1 and
-// 0 when there is none, e.g. first run or resolution change).
-export function pickMaskIndex(means, prevIndex, prevLen, curLen) {
-  if (means.length < 2) return 0;
-  const diff = Math.abs(means[0] - means[1]);
-  if (prevIndex >= 0 && prevIndex < means.length && curLen === prevLen && diff < MASK_PARITY_MARGIN) {
-    return prevIndex;
-  }
-  return means[0] <= means[1] ? 0 : 1;
-}
-
-let lastParity = -1;
-let lastParityLen = 0;
-
-// Test hook: parity state is module-level so consecutive frames are stable;
-// tests reset it between cases.
-export function resetMaskParityForTests() {
-  lastParity = -1;
-  lastParityLen = 0;
-}
-
-// Returns the person-confidence mask from a segmenter result as
-// { data: Float32Array, width, height }.
+// Person alpha from the segmenter's confidence masks.
+//   - Multiclass (6 masks): category 0 is background, so person = 1 - bg.
+//     Summing 1-bg is exactly the union of hair, body-skin, face-skin,
+//     clothes and accessories — the arm is not inferred, it is classified.
+//     The category (argmax) mask gates the result: a pixel whose winning
+//     class is background becomes 0 even when its soft probability is
+//     uncertain. Without the gate, out-of-focus background around the
+//     subject left a translucent rectangular haze.
+//   - Binary selfie fallback (1 mask): the single channel is the person
+//     confidence, used as-is.
+// No "sparser mask" heuristic: that inverted the cutout whenever the
+// subject filled more of the frame than the background did.
 export function extractPersonMask(result) {
   const masks = result.confidenceMasks;
   if (!masks || masks.length === 0) return null;
 
-  let mask = masks[0];
-  lastMaskCount = masks.length;
-  if (masks.length > 1) {
-    const means = masks.map(maskMean);
-    const curLen = masks[0].getAsFloat32Array().length;
-    const idx = pickMaskIndex(means, lastParity, lastParityLen, curLen);
-    lastParity = idx;
-    lastParityLen = curLen;
-    lastMeans = means;
-    mask = masks[idx];
-  }
+  const base = masks[0];
+  const width = base.width;
+  const height = base.height;
 
-  const data = mask.getAsFloat32Array();
   if (masks.length === 1) {
-    let sum = 0;
-    for (let i = 0; i < data.length; i++) sum += data[i];
-    lastMeans = data.length > 0 ? [sum / data.length] : [0];
+    return { data: base.getAsFloat32Array(), width, height };
   }
-  return { data, width: mask.width, height: mask.height };
-}
 
-// Motion-aware temporal blending. A fixed blend smears a moving person
-// into a double-exposure ghost, so motion trusts the new mask almost fully
-// and only near-static masks blend enough to kill jitter. Returns the
-// alpha weight for the NEW mask.
-export const MOTION_BLEND_DIFF = 0.008;
+  const bg = base.getAsFloat32Array();
+  let category = null;
+  try {
+    const raw = result.categoryMask?.getAsUint8Array?.();
+    if (raw && raw.length === bg.length) category = raw;
+  } catch { category = null; }
 
-export function meanAbsDiff(a, b) {
-  const n = Math.min(a.length, b.length);
-  if (n === 0) return 0;
-  let sum = 0;
-  for (let i = 0; i < n; i++) {
-    const d = a[i] - b[i];
-    sum += d < 0 ? -d : d;
+  const data = new Float32Array(bg.length);
+  for (let i = 0; i < bg.length; i++) {
+    if (category && category[i] === 0) { data[i] = 0; continue; }
+    const v = 1 - bg[i];
+    data[i] = v < 0 ? 0 : v > 1 ? 1 : v;
   }
-  return sum / n;
-}
-
-export function computeBlendAlpha(prev, cur) {
-  if (!prev || prev.length !== cur.length) return 1;
-  return meanAbsDiff(prev, cur) > MOTION_BLEND_DIFF ? 0.96 : 0.82;
+  return { data, width, height };
 }
 
 // Contrast curve for model confidences. Selfie-segmenter edges are soft;
 // compositing that softness verbatim leaves a translucent background halo.
-// This S-curve kills only the deepest fringe, keeps the midpoint, and
-// solidifies the core, so hair/shoulders stay while room bleed goes.
+// This S-curve kills only the deepest fringe, keeps the uncertain band
+// visible, and solidifies the core, so hair/shoulders stay while room bleed
+// goes. The lower knee is deliberately low: a thin wrist or raised arm
+// often sits around 0.3–0.5 confidence, and a high cut-off used to delete
+// exactly that limb.
 export function sharpenConfidenceMask(data, width, height) {
   const n = width * height;
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const v = Math.max(0, Math.min(1, data[i] ?? 0));
-    if (v <= 0.06) out[i] = 0;
-    else if (v >= 0.7) out[i] = 1;
+    if (v <= 0.02) out[i] = 0;
+    else if (v >= 0.6) out[i] = 1;
     else {
-      const t = (v - 0.06) / 0.64; // 0..1 across the uncertain band
-      out[i] = t * t * (3 - 2 * t); // smoothstep: 0.43 -> 0.5, 0.65 -> ~0.9
+      const t = (v - 0.02) / 0.58; // 0..1 across the uncertain band
+      out[i] = t * t * (3 - 2 * t); // smoothstep: 0.3 -> ~0.47, 0.5 -> ~0.85
     }
   }
   return out;
@@ -205,29 +180,15 @@ export function segmentationCanvasSize(srcW, srcH, maxSide = 512) {
   return { width: Math.max(2, Math.round(w * scale)), height: Math.max(2, Math.round(h * scale)) };
 }
 
-// Debug snapshot for the ?perf=1 HUD: which mask parity is active, the
-// means behind the pick, and how many candidate masks the model emitted.
-let lastMeans = [];
-let lastMaskCount = 0;
-
-export function getMaskDebug() {
-  return {
-    parity: lastParity,
-    parityLen: lastParityLen,
-    means: lastMeans.slice(),
-    maskCount: lastMaskCount
-  };
-}
-
 // Stateful temporal stabilizer (the ONLY temporal step).
 // The model flip-flops soft pixels frame to frame; compositing that
 // verbatim is the flicker. Rules, per pixel:
-//   rising  (cur > prev): enter at 45% speed - new specks stay faint
-//     for a frame or two, so one-frame background pops never reach
-//     full strength.
-//   falling (cur < prev): hold - decay at 0.22/frame toward cur, so a
-//     flickering arm (0.12 for a frame) never drops below ~0.78, while
-//     a real departure still reaches exactly 0 within ~5 frames.
+//   decisive (cur >= 0.6 or cur <= 0.02): pass through untouched. Solid
+//     body appears and disappears on the same frame as the model says so —
+//     this is what removes the old trailing "delay" ghost when an arm moves.
+//   uncertain: blend quickly toward the new value (0.7 rising, 0.55
+//     falling). A one-frame background pop stays faint, but a real limb
+//     edge settles in two or three mask updates instead of five.
 // Steady pixels pass through untouched. No neighbour logic, no blur.
 export function stabilizeMask(prev, cur, width, height) {
   const n = width * height;
@@ -236,12 +197,9 @@ export function stabilizeMask(prev, cur, width, height) {
   for (let i = 0; i < n; i++) {
     const c = cur[i] ?? 0;
     const p = prev[i] ?? 0;
-    if (c >= p) out[i] = p + (c - p) * 0.45;
-    else {
-      const held = p - 0.22;
-      out[i] = held > c ? held : c;
-      if (out[i] < 0.12) out[i] = c; // snap the last step: never leave residue
-    }
+    if (c >= 0.6 || c <= 0.02) { out[i] = c; continue; }
+    out[i] = c > p ? p + (c - p) * 0.7 : p + (c - p) * 0.55;
+    if (out[i] < 0.02) out[i] = 0;
   }
   return out;
 }

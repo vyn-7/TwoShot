@@ -2092,7 +2092,7 @@ async function startSession(roomWatcher, opts = {}) {
   }
   const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
 
-  const SEG_INTERVAL = isLowEnd ? 55 : 35;
+  const SEG_INTERVAL = isLowEnd ? 50 : 30;
 
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;

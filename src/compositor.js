@@ -9,11 +9,14 @@ export function fitCover(srcW, srcH, dstW, dstH) {
 }
 
 // Converts a person-confidence mask (Float32Array, 0..1 per pixel) into
-// RGBA bytes: white pixels whose alpha equals the confidence. Confidence
-// below the noise floor is dropped entirely; a small blur baked into the
-// alpha channel feathers the edge so cutouts don't look jagged — done here,
-// once per mask update, so the render loop never pays for canvas filters.
-export const MASK_NOISE_FLOOR = 0.1;
+// RGBA bytes: white pixels whose alpha equals the confidence. A small blur
+// baked into the alpha channel feathers the edge so cutouts don't look
+// jagged — done here, once per mask update, so the render loop never pays
+// for canvas filters.
+// Confidence below the noise floor is dropped. Kept deliberately low: the
+// shaping curve already removes true background, and a high floor used to
+// erase the low-confidence edge of thin limbs (wrists, raised arms).
+export const MASK_NOISE_FLOOR = 0.03125; // 1/32, exactly representable in Float32
 
 // Scratch temporaries reused across mask updates. Only the INTERNAL
 // feather buffers are shared here (alpha/tmp/feathered are fully rewritten
