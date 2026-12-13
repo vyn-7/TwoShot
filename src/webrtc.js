@@ -23,7 +23,7 @@ export const ICE_CONFIG = {
   ]
 };
 
-export async function getLocalStream() {
+export async function getLocalStream(opts = {}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser does not support camera access.');
   }
@@ -34,7 +34,8 @@ export async function getLocalStream() {
   // weak machine the moment the call goes live.
   const wanted = {
     video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-    audio: true
+    // Solo booth has nobody to talk to: never request the microphone.
+    audio: opts.audio !== false
   };
   try {
     return await navigator.mediaDevices.getUserMedia(wanted);

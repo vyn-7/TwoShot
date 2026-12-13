@@ -758,9 +758,11 @@ function armSegWatchdog() {
 
 async function startSession(roomWatcher, opts = {}) {
   const solo = Boolean(opts.solo);
+  if (solo) document.body.classList.add('solo-mode');
   const soloBgRemove = solo ? opts.bgRemove !== false : true; // duo always removes
   if (solo) {
     // No Ready step in solo: hide it before camera work even starts.
+    document.body.classList.add('solo-mode');
     $('ready-btn')?.classList.add('hidden');
     const sb = $('start-btn');
     sb?.classList.remove('hidden');
@@ -772,7 +774,7 @@ async function startSession(roomWatcher, opts = {}) {
 
   let localStream;
   try {
-    localStream = await getLocalStream();
+    localStream = await getLocalStream({ audio: !solo });
   } catch (err) {
     sessionStarting = false;
     if (err.name === 'NotAllowedError') {
@@ -846,7 +848,7 @@ async function startSession(roomWatcher, opts = {}) {
 
   const compositor = createCompositor(canvas, 1280, 720, isLowEnd);
   compositor.setLayout('together');
-  const voice = new VoiceMeter();
+  const voice = solo ? null : new VoiceMeter();
   const slots = {
     host: { key: 'host', video: null, lastMask: null, lastSegAt: 0 },
     guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0 }
@@ -878,8 +880,7 @@ async function startSession(roomWatcher, opts = {}) {
   watchSegmentationContext();
   if (segmenter) armSegWatchdog();
   slots[role].video = makeVideoElement(localStream);
-  voice.resume();
-  voice.attach(role, localStream);
+  if (!solo) { voice.resume(); voice.attach(role, localStream); }
 
   // ---- State -------------------------------------------------------------
   let iAmReady = false;
@@ -1061,7 +1062,7 @@ async function startSession(roomWatcher, opts = {}) {
   }
 
   micBtn.addEventListener('click', () => {
-    voice.resume();
+    if (!solo) voice.resume();
     if (!hasLiveMic(localStream)) return;
     micEnabled = !micEnabled;
     for (const track of localStream.getAudioTracks()) track.enabled = micEnabled;
@@ -1324,7 +1325,7 @@ async function startSession(roomWatcher, opts = {}) {
   }
 
   readyBtn.addEventListener('click', async () => {
-    voice.resume();
+    if (!solo) voice.resume();
     if (sessionActive) return;
     if (solo) return; // no Ready in solo
     if (readyBtn.disabled) return;
@@ -1401,7 +1402,7 @@ async function startSession(roomWatcher, opts = {}) {
     onRemoteStream(stream) {
       if (!slots[otherRole].video) slots[otherRole].video = makeVideoElement(stream);
       ensureRemoteAudio(stream);
-      voice.attach(otherRole, stream);
+      if (!solo) voice.attach(otherRole, stream);
       statusEl.textContent = 'Connecting…';
     },
     onDataChannel(dcm) {
@@ -1564,7 +1565,7 @@ async function startSession(roomWatcher, opts = {}) {
 
   // ---- Capture -----------------------------------------------------------
   startBtn.addEventListener('click', async () => {
-    voice.resume();
+    if (!solo) voice.resume();
     if (solo) {
       if (sessionActive) return;
       beginPhotoboothSession(Date.now() + 400);
@@ -2319,9 +2320,9 @@ async function startSession(roomWatcher, opts = {}) {
   function voiceTick(now) {
     if (now - lastVoiceTick < 150) return;
     lastVoiceTick = now;
-    voice.resume();
+    if (!solo) voice.resume();
     for (const key of ['host', 'guest']) {
-      const speaking = voice.speaking(key, now);
+      const speaking = voice ? voice.speaking(key, now) : false;
       for (const rows of [partRows, reviewPartRows]) {
         const row = rows[key];
         if (row) row.li.classList.toggle('speaking', speaking);

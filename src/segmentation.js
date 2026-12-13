@@ -388,13 +388,126 @@ export function suppressBackgroundColoredFringe(rgb, mask, width, height, opts =
   return out;
 }
 
+
+// Bilinear resample of a confidence mask to a new size (guided upsampling
+// path). Pure; used to bring the model mask to analysis resolution before
+// the guided filter runs.
+export function resampleMask(data, srcW, srcH, dstW, dstH) {
+  const out = new Float32Array(dstW * dstH);
+  if (!srcW || !srcH) return out;
+  for (let y = 0; y < dstH; y++) {
+    const sy = ((y + 0.5) * srcH) / dstH - 0.5;
+    const y0 = Math.max(0, Math.floor(sy));
+    const y1 = Math.min(srcH - 1, y0 + 1);
+    const fy = Math.max(0, Math.min(1, sy - y0));
+    for (let x = 0; x < dstW; x++) {
+      const sx = ((x + 0.5) * srcW) / dstW - 0.5;
+      const x0 = Math.max(0, Math.floor(sx));
+      const x1 = Math.min(srcW - 1, x0 + 1);
+      const fx = Math.max(0, Math.min(1, sx - x0));
+      const a = data[y0 * srcW + x0] ?? 0;
+      const b = data[y0 * srcW + x1] ?? 0;
+      const c = data[y1 * srcW + x0] ?? 0;
+      const d = data[y1 * srcW + x1] ?? 0;
+      out[y * dstW + x] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    }
+  }
+  return out;
+}
+
+// Guided filter (He et al.) of alpha using RGB as guide. In flat-colour
+// regions alpha is averaged (clean matte); across a real colour edge the
+// coefficients snap alpha to the edge, which is what stops the halo and
+// the chewed-arm look of blind sharpening. Box-filter means via summed
+// prefix sums would be faster; at 512px the separable sliding window is
+// plenty and keeps this dependency-free.
+export function guidedFilterMask(mask, rgb, width, height, opts = {}) {
+  const radius = opts.radius ?? 2;
+  const eps = opts.eps ?? 0.004;
+  const n = width * height;
+  const lum = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    lum[i] = (0.299 * rgb[o] + 0.587 * rgb[o + 1] + 0.114 * rgb[o + 2]) / 255;
+  }
+  const boxMean = (arr) => {
+    // separable box blur with edge clamping (radius r)
+    const tmp = new Float32Array(n);
+    const out = new Float32Array(n);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let sum = 0, cnt = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const xx = Math.max(0, Math.min(width - 1, x + dx));
+        sum += arr[y * width + xx]; cnt++;
+      }
+      tmp[y * width + x] = sum / cnt;
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let sum = 0, cnt = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const yy = Math.max(0, Math.min(height - 1, y + dy));
+        sum += tmp[yy * width + x]; cnt++;
+      }
+      out[y * width + x] = sum / cnt;
+    }
+    return out;
+  };
+  const meanI = boxMean(lum);
+  const meanP = boxMean(mask);
+  const corrIP = new Float32Array(n);
+  const corrII = new Float32Array(n);
+  for (let i = 0; i < n; i++) { corrIP[i] = lum[i] * mask[i]; corrII[i] = lum[i] * lum[i]; }
+  const meanIP = boxMean(corrIP);
+  const meanII = boxMean(corrII);
+  const aArr = new Float32Array(n);
+  const bArr = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const varI = Math.max(0, meanII[i] - meanI[i] * meanI[i]);
+    const cov = meanIP[i] - meanI[i] * meanP[i];
+    aArr[i] = cov / (varI + eps);
+    bArr[i] = meanP[i] - aArr[i] * meanI[i];
+  }
+  const meanA = boxMean(aArr);
+  const meanB = boxMean(bArr);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = Math.max(0, Math.min(1, meanA[i] * lum[i] + meanB[i]));
+  return out;
+}
+
+// Restore soft bridges the component threshold severed: pixels with
+// confidence >= 0.18 that touch the kept body (within 2px) are put back
+// at their original value; isolated soft specks stay removed.
+export function restoreThinBridges(data, width, height) {
+  const n = width * height;
+  const out = new Float32Array(n);
+  const strong = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if ((data[i] ?? 0) > 0.45) strong[i] = 1;
+  // spread strong support by 2px (Chebyshev)
+  const support = new Uint8Array(n);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!strong[y * width + x]) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+      support[yy * width + xx] = 1;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const v = data[i] ?? 0;
+    if (v > 0.45) out[i] = v;
+    else if (v >= 0.18 && support[i]) out[i] = v;
+    else out[i] = 0;
+  }
+  return out;
+}
+
 // Capture-time refinement. The live loop runs at higher resolution now,
 // but a still still gets one clean pass: sharpen the confidence curve,
 // drop low fringe, de-speckle, close 1px holes, then halve lone fringe
 // pixels that touch background on two or more sides (the halo ring).
 // Pure function on the confidence array; caller owns the result.
 export function refineMask(data, width, height, rgb = null) {
-  const sharpened = sharpenConfidenceMask(data, width, height);
+  const sharpened = rgb ? guidedFilterMask(data, rgb, width, height) : sharpenConfidenceMask(data, width, height);
   const n = width * height;
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = sharpened[i];
@@ -423,9 +536,16 @@ export function refineMask(data, width, height, rgb = null) {
   // Drop every component except the person (stray background islands).
   const largest = keepLargestPersonComponent(out, width, height);
   for (let i = 0; i < n; i++) out[i] = largest[i];
-  // Prune 1px spikes; 2px limbs (wrist, fingers together) survive.
+  // Restore soft bridges severed by thresholds, then prune 1px spikes only.
+  const bridged = restoreThinBridges(out, width, height);
+  for (let i = 0; i < n; i++) out[i] = bridged[i];
   const pruned = pruneThinAppendages(out, width, height);
-  for (let i = 0; i < n; i++) out[i] = pruned[i];
+  for (let i = 0; i < n; i++) {
+    // Prune is destructive to 1-2px limbs at model res; only accept it
+    // where it removes isolated tips (value dropped to 0 near body). Keep
+    // bridged values elsewhere so wrists are never erased by morphology.
+    out[i] = pruned[i] > 0 ? pruned[i] : (bridged[i] > 0.45 ? bridged[i] : pruned[i]);
+  }
   // Edge trim: a mid-confidence pixel (>=2 background neighbours) is mostly
   // room colour blended over the subject. Halve it; solid neighbours stay.
   const src3 = Float32Array.from(out);

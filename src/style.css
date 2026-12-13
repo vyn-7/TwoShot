@@ -3503,3 +3503,8 @@ body.welcome-pending #boot-screen {
     max-height: min(100%, calc(100dvh - 360px)) !important;
   }
 }
+
+/* Solo booth: nobody to talk to. No microphone UI, no meters. */
+body.solo-mode .mic-row,
+body.solo-mode .p-mic,
+body.solo-mode #review-mic-btn { display: none !important; }

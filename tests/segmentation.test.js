@@ -9,8 +9,11 @@ import {
   getMaskDebug,
   meanAbsDiff,
   pickMaskIndex,
+  guidedFilterMask,
   keepLargestPersonComponent,
   pruneThinAppendages,
+  resampleMask,
+  restoreThinBridges,
   preserveEnclosedHoles,
   refineMask,
   resetMaskParityForTests,
@@ -340,4 +343,37 @@ test('refineMask keeps soft two-wide arm above the matte floor', () => {
   const out=refineMask(d,w,h);
   assert.ok(out.data[4*w+6] > 0.12, `soft wrist should survive refine, got ${out.data[4*w+6]}`);
   assert.ok(out.data[4*w+2] > 0.8, 'torso solid');
+});
+
+
+test('guidedFilterMask sharpens alpha at a real colour edge', () => {
+  const w=5,h=1;
+  // mask blurry across edge x=2; RGB jumps dark->bright at x=3
+  const mask=new Float32Array([1,0.85,0.45,0.15,0]);
+  const rgb=new Uint8ClampedArray([
+    20,20,20,255, 20,20,20,255, 20,20,20,255, 230,230,230,255, 230,230,230,255
+  ]);
+  const out=guidedFilterMask(mask,rgb,w,h,{radius:1,eps:0.01});
+  assert.ok(out[1] > 0.75, `body side should snap up, got ${out[1]}`);
+  assert.ok(out[3] < 0.25, `wall side should snap down, got ${out[3]}`);
+});
+
+test('restoreThinBridges keeps 0.35 wrist, drops isolated 0.35 speck', () => {
+  const w=11,h=9; const d=new Float32Array(w*h);
+  const set=(x,y,v=1)=>{d[y*w+x]=v;};
+  for(let y=2;y<=6;y++) for(let x=1;x<=3;x++) set(x,y);
+  set(4,4,0.35); set(5,4,0.35); set(6,4,0.35); set(4,5,0.35); set(5,5,0.35); set(6,5,0.35);
+  for(let y=2;y<=4;y++) for(let x=7;x<=8;x++) set(x,y);
+  set(9,8,0.35); // isolated speck
+  const out=restoreThinBridges(d,w,h);
+  assert.ok(out[4*w+5] >= 0.34, `bridge restored/kept, got ${out[4*w+5]}`);
+  assert.equal(out[8*w+9], 0, 'isolated soft speck removed');
+});
+
+test('resampleMask bilinearly maps a gradient', () => {
+  const src=new Float32Array([0,1]); // 2x1
+  const out=resampleMask(src,2,1,4,1);
+  assert.ok(Math.abs(out[0]-0)<1e-6);
+  assert.ok(Math.abs(out[3]-1)<1e-6);
+  assert.ok(out[1]>0.1 && out[1]<0.6, `interior interp, got ${out[1]}`);
 });
