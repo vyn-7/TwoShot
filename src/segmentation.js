@@ -1,15 +1,12 @@
 import { ImageSegmenter, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const WASM_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
-// Selfie Multiclass labels body-skin, face-skin and clothes as their own
-// classes, so a raised arm is part of the person by definition instead of
-// being guessed from a single person/background channel. Categories:
-// 0 background, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 other.
-const MULTICLASS_MODEL =
-  'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
-// Fallback only: the binary selfie model segments person vs background in a
-// single confidence channel. Kept for resilience if the multiclass asset
-// cannot be fetched; it is not the primary model.
+// Binary selfie segmenter: one person/background confidence channel, ~250 KB.
+// It is deliberately kept over the 16 MB multiclass model — the app already
+// downloads a ~12 MB WASM runtime, and the multiclass upgrade would add
+// seconds of cold start on mobile. Limb survival is handled in the mask
+// pipeline (low-knee confidence curve, instant stabilizer), not by a model
+// that cannot be cached cheaply.
 const SELFIE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 
@@ -42,23 +39,15 @@ export function markGpuBroken() { gpuBroken = true; }
 
 export async function createSegmenter({ preferGpu = true } = {}) {
   const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-  const options = (modelPath, delegate) => ({
-    baseOptions: { modelAssetPath: modelPath, delegate },
+  const options = (delegate) => ({
+    baseOptions: { modelAssetPath: SELFIE_MODEL, delegate },
     runningMode: 'VIDEO',
-    outputCategoryMask: true,
+    outputCategoryMask: false,
     outputConfidenceMasks: true
   });
-  async function createModel(delegate) {
-    try {
-      return await ImageSegmenter.createFromOptions(vision, options(MULTICLASS_MODEL, delegate));
-    } catch (err) {
-      console.warn('Multiclass segmenter unavailable, falling back to selfie model:', err?.message);
-      return ImageSegmenter.createFromOptions(vision, options(SELFIE_MODEL, delegate));
-    }
-  }
   if (preferGpu && !gpuBroken && hasUsableWebGL()) {
     try {
-      const gpuSeg = await createModel('GPU');
+      const gpuSeg = await ImageSegmenter.createFromOptions(vision, options('GPU'));
       // Liveness check: some drivers pass creation, then lose the context
       // on first use. Probe with timestamp 0 — strictly below the room's
       // segClock (starts at 1). MediaPipe VIDEO mode requires strictly
@@ -86,21 +75,16 @@ export async function createSegmenter({ preferGpu = true } = {}) {
       console.warn('GPU segmenter failed, latching GPU broken, falling back to CPU:', err?.message);
     }
   }
-  return createModel('CPU');
+  return ImageSegmenter.createFromOptions(vision, options('CPU'));
 }
 
 // Person alpha from the segmenter's confidence masks.
-//   - Multiclass (6 masks): category 0 is background, so person = 1 - bg.
-//     Summing 1-bg is exactly the union of hair, body-skin, face-skin,
-//     clothes and accessories — the arm is not inferred, it is classified.
-//     The category (argmax) mask gates the result: a pixel whose winning
-//     class is background becomes 0 even when its soft probability is
-//     uncertain. Without the gate, out-of-focus background around the
-//     subject left a translucent rectangular haze.
-//   - Binary selfie fallback (1 mask): the single channel is the person
+//   - Binary selfie model (1 mask): the single channel IS the person
 //     confidence, used as-is.
-// No "sparser mask" heuristic: that inverted the cutout whenever the
-// subject filled more of the frame than the background did.
+//   - Defensive multi-mask result: category 0 is background, so person =
+//     1 - background. This replaces the old "sparser mask wins" heuristic,
+//     which inverted the cutout whenever the subject filled more of the
+//     frame than the background did.
 export function extractPersonMask(result) {
   const masks = result.confidenceMasks;
   if (!masks || masks.length === 0) return null;
@@ -114,15 +98,8 @@ export function extractPersonMask(result) {
   }
 
   const bg = base.getAsFloat32Array();
-  let category = null;
-  try {
-    const raw = result.categoryMask?.getAsUint8Array?.();
-    if (raw && raw.length === bg.length) category = raw;
-  } catch { category = null; }
-
   const data = new Float32Array(bg.length);
   for (let i = 0; i < bg.length; i++) {
-    if (category && category[i] === 0) { data[i] = 0; continue; }
     const v = 1 - bg[i];
     data[i] = v < 0 ? 0 : v > 1 ? 1 : v;
   }

@@ -33,9 +33,10 @@ test('extractPersonMask returns null with no masks', () => {
   assert.equal(extractPersonMask({}), null);
 });
 
-test('extractPersonMask takes 1 - background from multiclass masks', () => {
-  // Category 0 is background; the other five are person classes. A subject
-  // filling most of the frame used to flip the old "sparser mask" picker.
+test('extractPersonMask uses 1 - background for a multi-mask result', () => {
+  // Defensive path: if a segmenter ever emits class masks, category 0 is
+  // background. A subject filling most of the frame used to flip the old
+  // "sparser mask" picker.
   const out = extractPersonMask({
     confidenceMasks: [
       fakeMask(0.2), // background
@@ -48,24 +49,6 @@ test('extractPersonMask takes 1 - background from multiclass masks', () => {
   });
   assert.ok(out.data.every((v) => Math.abs(v - 0.8) < 1e-6), 'person = 1 - background');
 });
-
-test('extractPersonMask gates background category to zero', () => {
-  const out = extractPersonMask({
-    confidenceMasks: [fakeMask(0.2, 2, 2, 1), fakeMask(0.2, 2, 2, 1)],
-    categoryMask: { getAsUint8Array: () => new Uint8Array([0, 2]) }
-  });
-  assert.equal(out.data[0], 0, 'background category wins -> transparent');
-  assert.ok(Math.abs(out.data[1] - 0.8) < 1e-6, 'body-skin category keeps soft confidence');
-});
-
-test('extractPersonMask ignores a mismatched category mask', () => {
-  const out = extractPersonMask({
-    confidenceMasks: [fakeMask(0.25, 4, 2, 2), fakeMask(0.25, 4, 2, 2)],
-    categoryMask: { getAsUint8Array: () => new Uint8Array([0]) }
-  });
-  assert.ok(out.data.every((v) => Math.abs(v - 0.75) < 1e-6));
-});
-
 
 test('extractPersonMask keeps a nearly-full-frame subject', () => {
   // Background is the sparse class here; the old heuristic would have
