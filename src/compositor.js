@@ -13,7 +13,7 @@ export function fitCover(srcW, srcH, dstW, dstH) {
 // below the noise floor is dropped entirely; a small blur baked into the
 // alpha channel feathers the edge so cutouts don't look jagged — done here,
 // once per mask update, so the render loop never pays for canvas filters.
-export const MASK_NOISE_FLOOR = 0.25;
+export const MASK_NOISE_FLOOR = 0.1;
 
 // Scratch temporaries reused across mask updates. Only the INTERNAL
 // feather buffers are shared here (alpha/tmp/feathered are fully rewritten
@@ -166,7 +166,10 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
   // hiding any residual cutout hardness. Built once per mask/background
   // change, not per frame.
   // Skipped in fastMode for a significant perf boost on low-end devices.
-  const LIGHT_WRAP_ALPHA = fastMode ? 0 : 0.35;
+  // Light wrap bleeds backdrop colour into edge pixels; on hi-res masks
+  // that reads as halo, so it is off. Kept at 0, not removed, to avoid
+  // touching the cached-ring path other code still references.
+  const LIGHT_WRAP_ALPHA = 0;
 
   function sizedCanvas(map, key, w, h) {
     let c = map.get(key);

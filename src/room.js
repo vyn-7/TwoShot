@@ -10,10 +10,10 @@ import {
   createSegmenter,
   extractPersonMask,
   markGpuBroken,
-  refineMask
+  refineMask,
+  sharpenConfidenceMask
 } from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
-import { computeProximity } from './proximity.js';
 import {
   DEFAULT_BACKGROUND,
   getBackgroundById,
@@ -25,7 +25,6 @@ import {
 import { fetchServerOffset, startCountdown, getServerNow } from './countdown.js';
 import {
   STRIP_THEMES,
-  STRIP_FRAME_LAYOUTS,
   renderPhotoStrip,
   downloadBlob
 } from './photostrip.js';
@@ -75,7 +74,6 @@ const retryBtn = $('retry-btn');
 const stageArea = $('stage-area');
 const canvas = $('stage-canvas');
 const bgPickerEl = $('bg-picker');
-const proximityEl = $('proximity-warning');
 const layoutPickerEl = $('layout-picker');
 const filmPickerEl = $('film-picker');
 const readyStatusEl = { textContent: '' }; // ready state shown by button + dots, not text
@@ -111,7 +109,6 @@ const selectionCounterEl = $('selection-counter');
 const confirmSelectionBtn = $('confirm-selection-btn');
 const stripCustomizationEl = $('strip-customization');
 const stripThemePickerEl = $('strip-theme-picker');
-const stripFramePickerEl = $('strip-frame-picker');
 const stripCaptionInput = $('strip-caption-input');
 const stripCanvas = $('strip-canvas');
 const downloadStripBtn = $('download-strip-btn');
@@ -841,8 +838,8 @@ async function startSession(roomWatcher, opts = {}) {
   compositor.setLayout('together');
   const voice = new VoiceMeter();
   const slots = {
-    host: { key: 'host', video: null, lastMask: null, lastSegAt: 0, isClose: false },
-    guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0, isClose: false }
+    host: { key: 'host', video: null, lastMask: null, lastSegAt: 0 },
+    guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0 }
   };
   segState = {
     slots,
@@ -886,9 +883,8 @@ async function startSession(roomWatcher, opts = {}) {
   let framesReady = false;
   let expectedFrameCount = 0;
   let currentThemeId = STRIP_THEMES[0].id;
-  // Finish frame layout: starts from the capture layout, then the user
-  // (or peer 'frame-layout' message) can re-flow the same frames.
-  let currentFrameLayoutId = selectedLayout.id;
+  // Finish uses the capture layout as-is. No re-flow in the editor.
+  const currentFrameLayoutId = selectedLayout.id;
   let currentCaption = '';
   // One film for the whole room (stored in rooms.film). Both browsers
   // render the same grade on both people; the picker just writes it.
@@ -1182,8 +1178,7 @@ async function startSession(roomWatcher, opts = {}) {
         if (sessionActive || layout.id === selectedLayout.id) return;
         lastLayoutId = layout.id;
         selectedLayout = layout;
-        syncOrientationVisibility();
-        renderLayoutPicker(layout.id);
+            renderLayoutPicker(layout.id);
         if (!solo) {
           supabase
             .from('rooms')
@@ -1202,7 +1197,6 @@ async function startSession(roomWatcher, opts = {}) {
     if (solo) return; // solo layout is local-only, set at welcome/picker
     const found = LAYOUTS.find((l) => l.id === layoutId) || selectedLayout;
     selectedLayout = found;
-    syncOrientationVisibility();
     renderLayoutPicker(found.id);
   }
 
@@ -1274,7 +1268,7 @@ async function startSession(roomWatcher, opts = {}) {
     readyBtn.textContent = iAmReady ? 'Un-ready' : 'Ready';
     readyBtn.classList.toggle('ready-active', iAmReady);
     startBtn.classList.remove('hidden');
-    startBtn.disabled = !iAmReady || sessionActive || slots[role].isClose;
+    startBtn.disabled = !iAmReady || sessionActive;
     startBtn.title = iAmReady ? 'Start the countdown' : 'Press Ready first';
   }
 
@@ -1286,7 +1280,7 @@ async function startSession(roomWatcher, opts = {}) {
     iAmReady = role === 'host' ? isHostReady : isGuestReady;
     readyBtn.textContent = iAmReady ? 'Un-ready' : 'Ready';
     readyBtn.classList.toggle('ready-active', iAmReady);
-    readyBtn.disabled = sessionActive || slots[role].isClose;
+    readyBtn.disabled = sessionActive;
 
     if (role === 'host') {
       startBtn.classList.remove('hidden');
@@ -1321,7 +1315,7 @@ async function startSession(roomWatcher, opts = {}) {
 
   readyBtn.addEventListener('click', async () => {
     voice.resume();
-    if (sessionActive || slots[role].isClose) return;
+    if (sessionActive) return;
     if (solo) {
       iAmReady = !iAmReady;
       updateSoloReadyUI();
@@ -1442,13 +1436,6 @@ async function startSession(roomWatcher, opts = {}) {
         currentCaption = String(msg.caption || '').slice(0, 40);
         stripCaptionInput.value = currentCaption;
         if (selectionConfirmed) scheduleStripPreview();
-      } else if (msg.type === 'frame-layout') {
-        if (STRIP_FRAME_LAYOUTS.some((o) => o.id === msg.layoutId)) {
-          currentFrameLayoutId = msg.layoutId;
-          renderFramePicker();
-          syncStripEditorHint();
-          if (selectionConfirmed) scheduleStripPreview();
-        }
       } else if (msg.type === 'frames-ready') {
         if (Number.isFinite(msg.count)) expectedFrameCount = Math.min(16, Math.max(0, Math.floor(msg.count)));
         if (Number.isFinite(msg.totalShots)) totalShots = Math.min(16, Math.max(1, Math.floor(msg.totalShots)));
@@ -1696,7 +1683,7 @@ async function startSession(roomWatcher, opts = {}) {
             const hiComp = createCompositor(hi, 1920, 1080, false);
             hiComp.setBackground(currentBackground);
             hiComp.setLayout(compositor.getLayout());
-            hiComp.render(refinedEntries());
+            hiComp.render(await refinedEntries());
             return await new Promise((resolve) => hi.toBlob(resolve, 'image/jpeg', 0.95));
           } catch {
             return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
@@ -1918,8 +1905,6 @@ async function startSession(roomWatcher, opts = {}) {
     stripCustomizationEl.classList.remove('hidden');
     stripEditorBtn?.classList.remove('hidden');
     renderThemePicker();
-    renderFramePicker();
-    syncOrientationVisibility();
     stripCaptionInput.value = currentCaption;
     scheduleStripPreview();
   }
@@ -1931,17 +1916,10 @@ async function startSession(roomWatcher, opts = {}) {
 
 
 
-  function syncOrientationVisibility() {
-    // Frame picker is always available now (no Vertical/Horizontal).
-    // Lazy lookup kept for the synchronous setOnRoomUpdate path.
-    $('frame-section')?.classList.remove('hidden');
-  }
-
   function syncStripEditorHint() {
     if (!stripEditorHint) return;
     const theme = STRIP_THEMES.find((t) => t.id === currentThemeId);
-    const frame = STRIP_FRAME_LAYOUTS.find((o) => o.id === currentFrameLayoutId);
-    stripEditorHint.textContent = `${theme?.label || 'Classic'} · ${frame?.label || '2×2'}`;
+    stripEditorHint.textContent = `${theme?.label || 'Classic'}`;
   }
 
   function renderThemePicker() {
@@ -1976,31 +1954,6 @@ async function startSession(roomWatcher, opts = {}) {
       const active = tile.dataset.themeId === currentThemeId;
       tile.classList.toggle('is-active', active);
       tile.setAttribute('aria-pressed', String(active));
-    }
-  }
-
-  function renderFramePicker() {
-    stripFramePickerEl.innerHTML = '';
-    for (const frame of STRIP_FRAME_LAYOUTS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'frame-tile' + (frame.id === currentFrameLayoutId ? ' is-active' : '');
-      btn.setAttribute('aria-pressed', String(frame.id === currentFrameLayoutId));
-      btn.dataset.frameId = frame.id;
-      const geom = frame.id.match(/^(\d+)x(\d+)$/);
-      const cols = geom ? Number(geom[1]) : 1;
-      const rows = geom ? Number(geom[2]) : 1;
-      const cells = Array.from({ length: cols * rows }, () => '<span></span>').join('');
-      btn.innerHTML = `<span class="frame-diagram" style="grid-template-columns:repeat(${cols},1fr)" aria-hidden="true">${cells}</span><span class="frame-label">${frame.label}</span>`;
-      btn.addEventListener('click', () => {
-        if (frame.id === currentFrameLayoutId) return;
-        currentFrameLayoutId = frame.id;
-        dataChannelManager?.sendJson({ type: 'frame-layout', layoutId: currentFrameLayoutId });
-        renderFramePicker();
-        syncStripEditorHint();
-        scheduleStripPreview();
-      });
-      stripFramePickerEl.appendChild(btn);
     }
   }
 
@@ -2127,8 +2080,8 @@ async function startSession(roomWatcher, opts = {}) {
   // ---- Vision & render loop ---------------------------------------------
 
   const segCanvas = document.createElement('canvas');
-  segCanvas.width = isLowEnd ? 256 : 384;
-  segCanvas.height = isLowEnd ? 144 : 216;
+  segCanvas.width = isLowEnd ? 384 : 512;
+  segCanvas.height = isLowEnd ? 216 : 288;
   const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
 
   const SEG_INTERVAL = isLowEnd ? 55 : 35;
@@ -2150,19 +2103,6 @@ async function startSession(roomWatcher, opts = {}) {
     return extracted;
   }
 
-  let proximityShown = false;
-  function updateProximityWarning(slot) {
-    if (slot.key !== role) return;
-    if (slot.isClose !== proximityShown) {
-      proximityShown = slot.isClose;
-      proximityEl.classList.toggle('hidden', !slot.isClose);
-    }
-    if (!sessionActive) {
-      readyBtn.disabled = slot.isClose;
-      readyBtn.title = slot.isClose ? 'Too close to the camera. Step back.' : '';
-    }
-  }
-
   function trySegment() {
     if (segDisabledByChoice) return;
     if (!previewActive || document.hidden || segBusy || shutterBusy || !segmenter) return;
@@ -2180,6 +2120,7 @@ async function startSession(roomWatcher, opts = {}) {
         try {
           const extracted = extractPersonMask(result);
           if (extracted) {
+            extracted.data = sharpenConfidenceMask(extracted.data, extracted.width, extracted.height);
             const smoothed = smoothMask(slot, extracted);
             const pxLen = smoothed.width * smoothed.height * 4;
             if (!slot.pixelsBuf || slot.pixelsBuf.length !== pxLen) {
@@ -2191,9 +2132,6 @@ async function startSession(roomWatcher, opts = {}) {
               height: smoothed.height,
               pixels: buildMaskPixels(smoothed.data, smoothed.width, smoothed.height, isLowEnd, slot.pixelsBuf)
             };
-            const proximity = computeProximity(smoothed.data, smoothed.height);
-            slot.isClose = proximity.isClose;
-            updateProximityWarning(slot);
             slot.lastSegAt = performance.now();
           }
         } finally {
@@ -2253,9 +2191,36 @@ async function startSession(roomWatcher, opts = {}) {
     return wanted.every((sl) => sl.lastMask);
   }
 
-  function refinedEntries() {
-    return buildEntries().map((entry) => {
-      const m = entry.mask;
+  // One-shot hi-res mask for a still: segment the CURRENT video frame at
+  // capture-canvas size through the same graph (monotonic segClock).
+  function segmentSlotNow(slot, width, height) {
+    return new Promise((resolve) => {
+      if (!segmenter || segDisabledByChoice || !slot.video || slot.video.readyState < 2) { resolve(null); return; }
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(slot.video, 0, 0, width, height);
+      let settled = false;
+      const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+      const timer = setTimeout(() => finish(null), 1500);
+      try {
+        segmenter.segmentForVideo(c, segClock++, (result) => {
+          try {
+            const m = extractPersonMask(result);
+            finish(m ? { data: sharpenConfidenceMask(m.data, m.width, m.height), width: m.width, height: m.height } : null);
+          } catch { finish(null); }
+          finally { clearTimeout(timer); try { result.close(); } catch {} }
+        });
+      } catch { clearTimeout(timer); finish(null); }
+    });
+  }
+
+  async function refinedEntries() {
+    const base = buildEntries();
+    const masks = await Promise.all(base.map((e) => segmentSlotNow(slots[e.key], 960, 540)));
+    return base.map((entry, i) => {
+      const fresh = masks[i];
+      const m = fresh && fresh.data.length ? fresh : entry.mask;
       if (!m?.data) return entry;
       const refined = refineMask(m.data, m.width, m.height);
       return { ...entry, mask: { ...m, data: refined.data, pixels: null } };

@@ -8,7 +8,9 @@ import {
   getMaskDebug,
   meanAbsDiff,
   pickMaskIndex,
+  refineMask,
   resetMaskParityForTests,
+  sharpenConfidenceMask,
   videoFrameCount
 } from '../src/segmentation.js';
 
@@ -93,12 +95,12 @@ test('computeBlendAlpha trusts the new mask in motion, smooths when static', () 
   const moved = new Float32Array(n).fill(0);
   for (let i = 0; i < 20; i++) moved[i] = 1; // 20% of pixels flipped
   assert.ok(meanAbsDiff(prev, moved) > MOTION_BLEND_DIFF);
-  assert.equal(computeBlendAlpha(prev, moved), 0.9);
+  assert.equal(computeBlendAlpha(prev, moved), 0.96);
 
   const jitter = new Float32Array(n).fill(0);
   jitter[0] = 0.05; // sub-threshold noise on one pixel
   assert.ok(meanAbsDiff(prev, jitter) < MOTION_BLEND_DIFF);
-  assert.equal(computeBlendAlpha(prev, jitter), 0.7);
+  assert.equal(computeBlendAlpha(prev, jitter), 0.82);
 });
 
 test('computeBlendAlpha is 1 with no usable history', () => {
@@ -168,4 +170,30 @@ test('probe timestamp invariant: room clock starts at 1, probe uses 0 (regressio
   const segSrc = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/segmentation.js', import.meta.url), 'utf8'));
   assert.ok(!segSrc.includes('segmentForVideo(probe, performance.now()'), 'probe must not use performance.now()');
   assert.ok(segSrc.includes('segmentForVideo(probe, 0,'), 'probe must use timestamp 0');
+});
+
+
+test('sharpenConfidenceMask suppresses fringe and solidifies core', () => {
+  const src = new Float32Array([0, 0.03, 0.08, 0.25, 0.43, 0.65, 0.8, 1]);
+  const out = sharpenConfidenceMask(src, 8, 1);
+  assert.equal(out[0], 0);
+  assert.equal(out[1], 0);
+  assert.ok(out[2] >= 0 && out[2] < 0.02, `deep fringe should be ~0, got ${out[2]}`);
+  assert.ok(out[4] > 0.55 && out[4] < 0.68, `0.43 should map into the upper-middle band, got ${out[4]}`);
+  assert.ok(out[5] > 0.82, `core should solidify, got ${out[5]}`);
+  assert.equal(out[6], 1);
+  assert.equal(out[7], 1);
+  for (let i = 1; i < out.length; i++) assert.ok(out[i] >= out[i - 1], 'must be monotonic');
+});
+
+test('refineMask trims edge fringe next to background', () => {
+  const w = 5;
+  const h = 5;
+  const d = new Float32Array(w * h);
+  d[2 * w + 2] = 1; // solid core
+  d[2 * w + 1] = 0.5; // edge fringe touching background above/below
+  const out = refineMask(d, w, h);
+  assert.equal(out.data[2 * w + 2], 1);
+  assert.ok(out.data[2 * w + 1] > 0, 'fringe should survive faintly, not vanish');
+  assert.ok(out.data[2 * w + 1] > 0.3 && out.data[2 * w + 1] < 0.45, `fringe should be trimmed from ~0.77, got ${out.data[2 * w + 1]}`);
 });

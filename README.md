@@ -43,7 +43,7 @@ No accounts. No uploads. Frames never touch a server. Duo rooms expire after two
 - **Solo booth.** Local-only session with optional background removal. No room row, no signaling, no server clock needed.
 - **Two-person booth.** One host and one guest on a shared stage. Background removal is always on. Layouts: `together` (full bleed, bottom anchored, pair touching) and `split`.
 - **Server-synced countdown.** Capture times come from Supabase server time (`get_server_time()` plus a client offset), so both devices fire together.
-- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at full resolution before compositing.
+- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at 960x540 before compositing, with sharpened edges and fringe trim.
 - **Film grades.** Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
 - **Strip export.** Themes, frame layouts (2x2, 4x1, 1x4, 3x2, 4x2, 3x3, and more), optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
@@ -144,7 +144,6 @@ src/
   recap.js                   Recap video assembly
   slotrecorder.js            Per-shot clip recording
   voice.js                   Microphone and speaking state
-  proximity.js               Too-close detection
 api/
   room/                      create, join, authorize, start-capture
   cleanup.js                 Expired room sweep

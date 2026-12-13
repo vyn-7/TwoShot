@@ -144,3 +144,11 @@ test('buildMaskPixels feathers exactly once (matches personMaskToImageData)', ()
   assert.deepEqual(buildMaskPixels(mask, size, size, false), expected);
   assert.deepEqual(buildMaskPixels(mask, size, size, true), expected);
 });
+
+
+test('mask noise floor keeps faint hair-edge confidence', () => {
+  assert.ok(MASK_NOISE_FLOOR <= 0.15, `floor too high: ${MASK_NOISE_FLOOR}`);
+  const solid = new Float32Array(25).fill(0.18);
+  const rgba = buildMaskPixels(solid, 5, 5, false);
+  assert.ok(alphaAt(rgba, 5, 2, 2) > 0, '0.18 confidence should not be discarded');
+});

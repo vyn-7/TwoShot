@@ -135,11 +135,11 @@ export function extractPersonMask(result) {
   return { data, width: mask.width, height: mask.height };
 }
 
-// Motion-aware temporal blending. A fixed blend (e.g. always 70/30) smears
-// a moving person into a double-exposure ghost when consecutive masks
-// barely overlap; blending only near-static masks kills jitter without the
-// ghost. Returns the alpha weight for the NEW mask.
-export const MOTION_BLEND_DIFF = 0.025;
+// Motion-aware temporal blending. A fixed blend smears a moving person
+// into a double-exposure ghost, so motion trusts the new mask almost fully
+// and only near-static masks blend enough to kill jitter. Returns the
+// alpha weight for the NEW mask.
+export const MOTION_BLEND_DIFF = 0.008;
 
 export function meanAbsDiff(a, b) {
   const n = Math.min(a.length, b.length);
@@ -154,7 +154,26 @@ export function meanAbsDiff(a, b) {
 
 export function computeBlendAlpha(prev, cur) {
   if (!prev || prev.length !== cur.length) return 1;
-  return meanAbsDiff(prev, cur) > MOTION_BLEND_DIFF ? 0.9 : 0.7;
+  return meanAbsDiff(prev, cur) > MOTION_BLEND_DIFF ? 0.96 : 0.82;
+}
+
+// Contrast curve for model confidences. Selfie-segmenter edges are soft;
+// compositing that softness verbatim leaves a translucent background halo.
+// This S-curve kills only the deepest fringe, keeps the midpoint, and
+// solidifies the core, so hair/shoulders stay while room bleed goes.
+export function sharpenConfidenceMask(data, width, height) {
+  const n = width * height;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(0, Math.min(1, data[i] ?? 0));
+    if (v <= 0.06) out[i] = 0;
+    else if (v >= 0.7) out[i] = 1;
+    else {
+      const t = (v - 0.06) / 0.64; // 0..1 across the uncertain band
+      out[i] = t * t * (3 - 2 * t); // smoothstep: 0.43 -> 0.5, 0.65 -> ~0.9
+    }
+  }
+  return out;
 }
 
 // Exact frame counters answer "did the camera advance?" currentTime is
@@ -187,21 +206,17 @@ export function getMaskDebug() {
   };
 }
 
-// Capture-time refinement. The live loop runs at 384px with temporal
-// smoothing for speed; a still deserves one clean pass at full mask
-// resolution: drop low-confidence fringe, de-speckle isolated pixels,
-// and close 1px holes so no background halo survives into the strip.
+// Capture-time refinement. The live loop runs at higher resolution now,
+// but a still still gets one clean pass: sharpen the confidence curve,
+// drop low fringe, de-speckle, close 1px holes, then halve lone fringe
+// pixels that touch background on two or more sides (the halo ring).
 // Pure function on the confidence array; caller owns the result.
 export function refineMask(data, width, height) {
+  const sharpened = sharpenConfidenceMask(data, width, height);
   const n = width * height;
   const out = new Float32Array(n);
-  // 1) threshold + soft band: below 0.18 out, above 0.55 solid, between kept
-  //    as-is so edges stay feathered instead of stair-stepped.
-  for (let i = 0; i < n; i++) {
-    const v = data[i] ?? 0;
-    out[i] = v < 0.18 ? 0 : v > 0.55 ? 1 : v;
-  }
-  // 2) de-speckle: isolated foreground pixel with no foreground neighbour dies.
+  for (let i = 0; i < n; i++) out[i] = sharpened[i];
+  // De-speckle: isolated foreground pixel with no foreground neighbour dies.
   const src = Float32Array.from(out);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -219,7 +234,7 @@ export function refineMask(data, width, height) {
       if (nb === 0) out[i] = 0;
     }
   }
-  // 3) close 1px holes: background pixel fully surrounded by foreground fills.
+  // Close 1px holes fully surrounded by foreground.
   const src2 = Float32Array.from(out);
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
@@ -229,6 +244,24 @@ export function refineMask(data, width, height) {
         src2[i - 1] > 0.5 && src2[i + 1] > 0.5 &&
         src2[i - width] > 0.5 && src2[i + width] > 0.5;
       if (allFg) out[i] = 1;
+    }
+  }
+  // Edge trim: a mid-confidence pixel (>=2 background neighbours) is mostly
+  // room colour blended over the subject. Halve it; solid neighbours stay.
+  const src3 = Float32Array.from(out);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const v = src3[i];
+      if (!(v > 0.05 && v < 0.85)) continue;
+      let bg = 0;
+      const neigh = [[1,0],[-1,0],[0,1],[0,-1]];
+      for (const [dx, dy] of neigh) {
+        const xx = x + dx; const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= width || yy >= height) { bg++; continue; }
+        if (src3[yy * width + xx] < 0.1) bg++;
+      }
+      if (bg >= 2) out[i] = v * 0.45;
     }
   }
   return { data: out, width, height };

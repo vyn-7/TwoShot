@@ -82,10 +82,6 @@
           <div class="skeleton stage-skeleton" aria-hidden="true"></div>
           <canvas id="stage-canvas" class="stage-canvas" aria-label="Combined live stage"></canvas>
           <div id="flash-overlay" class="flash-overlay hidden"></div>
-          <p id="proximity-warning" class="proximity-chip hidden" role="alert">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3"/><circle cx="12" cy="12" r="8.5"/></svg>
-            <span>Too close. Step back.</span>
-          </p>
           <div id="countdown-overlay" class="countdown-overlay hidden">
             <div id="countdown-title" class="countdown-title">Ready</div>
             <span id="countdown-number" class="countdown-number"></span>
@@ -242,23 +238,20 @@
 
     <!-- Paper & shape: fixed corner launcher. Zero layout space, so the
          strip preview (esp. horizontal) keeps the full finish width. -->
-    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Paper, shape and caption">
+    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Paper and caption">
       <svg class="icon strip-editor-fab-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-      <span class="strip-editor-fab-label">Paper &amp; shape</span>
+      <span class="strip-editor-fab-label">Paper</span>
     </button>
-    <div id="strip-editor" class="strip-editor-pop hidden" role="dialog" aria-label="Strip paper and shape">
+    <div id="strip-editor" class="strip-editor-pop hidden" role="dialog" aria-label="Strip paper">
       <div class="strip-editor-pop-head">
-        <span>Paper &amp; shape</span>
-        <button id="strip-editor-close" class="icon-btn" type="button" aria-label="Close paper and shape">
+        <span>Paper</span>
+        <button id="strip-editor-close" class="icon-btn" type="button" aria-label="Close paper editor">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
       <h3 class="grouplabel">Paper</h3>
       <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Strip theme"></div>
-      <div id="frame-section">
-        <h3 class="grouplabel" id="frame-label">Frames</h3>
-        <div id="strip-frame-picker" class="frame-grid" role="group" aria-labelledby="frame-label"></div>
-      </div>
+      
       <div class="caption-field">
         <label for="strip-caption-input">Caption</label>
         <input id="strip-caption-input" type="text" placeholder="Add a caption (optional)" maxlength="40" />

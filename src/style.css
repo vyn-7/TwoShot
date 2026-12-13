@@ -1122,40 +1122,6 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   pointer-events: none;
 }
 
-.proximity-chip {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 8;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin: 0;
-  padding: 0.45rem 0.85rem;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  color: #ffffff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-}
-
-.proximity-chip .icon {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-}
-
-[data-theme='light'] .proximity-chip {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: rgba(0, 0, 0, 0.75);
-  color: #000000;
-}
 
 .flash-overlay {
   position: absolute;
@@ -3519,52 +3485,21 @@ body.welcome-pending #boot-screen {
   color: var(--dim);
 }
 
-/* ---- Frame layout tiles (finish editor) ---------------------------------- */
-.frame-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
 
-.frame-tile {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  padding: 0.55rem 0.4rem 0.45rem;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
+/* Finish fit guard: preview + downloads always share one screen.
+   Strip canvas is contain-fitted by max-height; panel never scrolls. */
+.strip-preview-panel {
+  overflow: hidden !important;
 }
-
-.frame-tile.is-active {
-  border-color: var(--accent);
-  background: var(--paper-2);
+.strip-preview-panel .strip-canvas {
+  max-height: min(100%, calc(100dvh - 330px)) !important;
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain;
 }
-
-.frame-diagram {
-  display: grid;
-  gap: 2px;
-  width: 40px;
-}
-
-.frame-diagram span {
-  display: block;
-  height: 8px;
-  background: currentColor;
-  opacity: 0.55;
-  border-radius: 2px;
-}
-
-.frame-tile.is-active .frame-diagram span {
-  background: var(--accent);
-  opacity: 1;
-}
-
-.frame-label {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
+@media (max-width: 980px) {
+  .strip-preview-panel .strip-canvas {
+    max-height: min(100%, calc(100dvh - 360px)) !important;
+  }
 }
