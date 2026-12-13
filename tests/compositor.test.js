@@ -152,3 +152,18 @@ test('mask noise floor keeps faint hair-edge confidence', () => {
   const rgba = buildMaskPixels(solid, 5, 5, false);
   assert.ok(alphaAt(rgba, 5, 2, 2) > 0, '0.18 confidence should not be discarded');
 });
+
+import { mapPoseToRect } from '../src/compositor.js';
+
+test('mapPoseToRect maps source pose through the cover-fit rect', () => {
+  // source 1280x720 into 640x360 slot: scale 0.5, no offset
+  const p = mapPoseToRect({ x: 640, y: 288, width: 760, rotation: 0.1 }, 1280, 720, 640, 360);
+  assert.equal(p.x, 320);
+  assert.equal(p.y, 144);
+  assert.equal(p.width, 380);
+  assert.equal(p.rotation, 0.1);
+  // source taller than slot: cover crops vertically (offset negative)
+  const q = mapPoseToRect({ x: 50, y: 100, width: 100, rotation: 0 }, 100, 200, 100, 100);
+  assert.equal(q.x, 50);
+  assert.equal(q.y, 50); // centered cover crop: offset -50, so 100-50=50
+});

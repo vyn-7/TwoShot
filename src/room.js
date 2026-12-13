@@ -18,6 +18,17 @@ import {
 } from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
 import {
+  FACE_FILTERS,
+  getFaceFilter,
+  isFaceFilterId,
+  faceFilterPlacement,
+  blendFacePose,
+  preloadFilterImage,
+  getDecodedFilterImage
+} from './facefilters.js';
+import { createFaceTracker, firstFaceLandmarks } from './facetracking.js';
+import { FILTER_ART as FILTER_ART_SVG } from './filter-art.js';
+import {
   DEFAULT_BACKGROUND,
   getBackgroundById,
   getBackgroundLabel,
@@ -78,7 +89,12 @@ const retryBtn = $('retry-btn');
 const stageArea = $('stage-area');
 const canvas = $('stage-canvas');
 const bgPickerEl = $('bg-picker');
-const layoutPickerEl = $('layout-picker');
+const layoutPickerEl = $('layout-picker'); // scene Frame tab removed; null-safe below
+const finishLayoutPickerEl = $('finish-layout-picker');
+const filterPickerEl = $('filter-picker');
+const filterStatusEl = $('filter-status');
+const filterTargetHostBtn = $('filter-target-host');
+const filterTargetGuestBtn = $('filter-target-guest');
 const filmPickerEl = $('film-picker');
 const readyStatusEl = { textContent: '' }; // ready state shown by button + dots, not text
 const readyBtn = $('ready-btn');
@@ -113,6 +129,9 @@ const selectionCounterEl = $('selection-counter');
 const confirmSelectionBtn = $('confirm-selection-btn');
 const stripCustomizationEl = $('strip-customization');
 const stripThemePickerEl = $('strip-theme-picker');
+const finishLayoutRailEl = $('finish-layout-rail');
+const stripThemeRailEl = $('strip-theme-rail');
+const stripCaptionRailInput = $('strip-caption-rail-input');
 const stripCaptionInput = $('strip-caption-input');
 const stripCanvas = $('strip-canvas');
 const downloadStripBtn = $('download-strip-btn');
@@ -886,8 +905,8 @@ async function startSession(roomWatcher, opts = {}) {
   compositor.setLayout('together');
   const voice = solo ? null : new VoiceMeter();
   const slots = {
-    host: { key: 'host', video: null, lastMask: null, lastSegAt: 0 },
-    guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0 }
+    host: { key: 'host', video: null, lastMask: null, lastSegAt: 0, facePose: null, faceFilter: 'none' },
+    guest: { key: 'guest', video: null, lastMask: null, lastSegAt: 0, facePose: null, faceFilter: 'none' }
   };
   segState = {
     slots,
@@ -930,12 +949,21 @@ async function startSession(roomWatcher, opts = {}) {
   let framesReady = false;
   let expectedFrameCount = 0;
   let currentThemeId = STRIP_THEMES[0].id;
-  // Finish uses the capture layout as-is. No re-flow in the editor.
-  const currentFrameLayoutId = selectedLayout.id;
+  // Finish starts on the capture layout; the strip editor may re-flow
+  // the selected frames into another shape before download.
+  let currentFrameLayoutId = selectedLayout.id;
   let currentCaption = '';
   // One film for the whole room (stored in rooms.film). Both browsers
   // render the same grade on both people; the picker just writes it.
   let sharedFilmId = 'natural';
+  // Per-person face filters. Each slot carries its own prop; duo syncs
+  // only the REMOTE person's choice (validated, allowlisted ids only).
+  const slotFilters = { host: 'none', guest: 'none' };
+  let filterTarget = role; // whose tile the tray edits
+  let faceTracker = null;
+  let faceClock = 1;
+  let lastFaceTrackAt = 0;
+  let faceTrackingFailed = false;
   let sessionActive = false;
   let previewActive = true;
   let dataChannelManager = null;
@@ -1209,7 +1237,9 @@ async function startSession(roomWatcher, opts = {}) {
   sceneLabelEl.textContent = getBackgroundLabel(DEFAULT_BACKGROUND);
 
   function renderLayoutPicker(activeId) {
-    layoutPickerEl.innerHTML = '';
+    const hosts = [finishLayoutPickerEl, finishLayoutRailEl].filter(Boolean);
+    if (!hosts.length) { if (layoutPickerEl) layoutPickerEl.innerHTML = ''; return; }
+    for (const host of hosts) host.innerHTML = '';
     const pool = solo ? SOLO_LAYOUTS : LAYOUTS;
     for (const layout of pool) {
       const btn = document.createElement('button');
@@ -1222,10 +1252,13 @@ async function startSession(roomWatcher, opts = {}) {
         `</span><span class="layout-copy"><span class="layout-name">${layout.label}</span>` +
         `<span class="layout-shots">${layout.shots} frames</span></span>`;
       btn.addEventListener('click', () => {
-        if (sessionActive || layout.id === selectedLayout.id) return;
+        if (layout.id === currentFrameLayoutId && selectionConfirmed) return;
+        if (!selectionConfirmed && sessionActive) return;
         lastLayoutId = layout.id;
         selectedLayout = layout;
+        currentFrameLayoutId = layout.id;
             renderLayoutPicker(layout.id);
+        if (selectionConfirmed) scheduleStripPreview();
         if (!solo) {
           supabase
             .from('rooms')
@@ -1236,7 +1269,12 @@ async function startSession(roomWatcher, opts = {}) {
             });
         }
       });
-      layoutPickerEl.appendChild(btn);
+      hosts.forEach((host, i) => {
+        if (i === 0) { host.appendChild(btn); return; }
+        const tile = btn.cloneNode(true);
+        tile.addEventListener('click', () => btn.click());
+        host.appendChild(tile);
+      });
     }
   }
 
@@ -1306,6 +1344,135 @@ async function startSession(roomWatcher, opts = {}) {
         });
     }
     dataChannelManager?.sendJson({ type: 'film', filmId: film.id });
+  }
+
+
+  // ---- Face filters --------------------------------------------------------
+  // Props are drawn by the compositor from tracked FaceLandmarker poses.
+  // Tracking is best-effort: no face, no model, or a thrown frame simply
+  // means no prop this frame. Capture bakes the prop into the still.
+  function slotProp(slot) {
+    const id = slot.faceFilter;
+    if (!id || id === 'none' || !slot.facePose) return null;
+    const filter = getFaceFilter(id);
+    const img = filter ? getDecodedFilterImage(filter.artId) : null;
+    if (!filter || !img) return null;
+    return { img, pose: slot.facePose };
+  }
+
+  function setSlotFilter(key, id, { announce = true } = {}) {
+    if (!slots[key]) return;
+    const filter = getFaceFilter(id);
+    slotFilters[key] = filter ? filter.id : 'none';
+    slots[key].faceFilter = slotFilters[key];
+    if (slotFilters[key] !== 'none') {
+      preloadFilterImage(getFaceFilter(slotFilters[key]).artId).catch(() => {});
+    }
+    if (announce && !solo && key === otherRole) {
+      dataChannelManager?.sendJson({ type: 'filter', slot: key, filterId: slotFilters[key] });
+    }
+    if (key === filterTarget) markFilterPicker(slotFilters[key]);
+  }
+
+  function markFilterPicker(activeId) {
+    for (const tile of filterPickerEl?.querySelectorAll('.filter-tile') || []) {
+      const active = tile.dataset.filterId === activeId;
+      tile.classList.toggle('is-active', active);
+      tile.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function renderFilterPicker() {
+    if (!filterPickerEl) return;
+    filterPickerEl.innerHTML = '';
+    for (const group of ['eyewear', 'headwear', 'mouth']) {
+      const head = document.createElement('h3');
+      head.className = 'grouplabel filter-group-label';
+      head.textContent = group === 'eyewear' ? 'Eyewear' : group === 'headwear' ? 'Headwear' : 'Moustaches';
+      filterPickerEl.appendChild(head);
+      const noneBtn = document.createElement('button');
+      noneBtn.type = 'button';
+      noneBtn.className = 'filter-tile filter-tile-none' + (slotFilters[filterTarget] === 'none' ? ' is-active' : '');
+      noneBtn.dataset.filterId = 'none';
+      noneBtn.setAttribute('aria-pressed', String(slotFilters[filterTarget] === 'none'));
+      noneBtn.setAttribute('aria-label', `${group} none`);
+      noneBtn.textContent = 'None';
+      noneBtn.addEventListener('click', () => setSlotFilter(filterTarget, 'none'));
+      filterPickerEl.appendChild(noneBtn);
+      for (const f of FACE_FILTERS.filter((x) => x.group === group)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'filter-tile' + (slotFilters[filterTarget] === f.id ? ' is-active' : '');
+        btn.dataset.filterId = f.id;
+        btn.setAttribute('aria-pressed', String(slotFilters[filterTarget] === f.id));
+        btn.title = f.label;
+        btn.setAttribute('aria-label', f.label);
+        const art = document.createElement('span');
+        art.className = 'filter-art';
+        art.innerHTML = FILTER_ART_SVG[f.artId] || '';
+        art.setAttribute('aria-hidden', 'true');
+        btn.appendChild(art);
+        btn.addEventListener('click', () => setSlotFilter(filterTarget, f.id));
+        filterPickerEl.appendChild(btn);
+        preloadFilterImage(f.artId).catch(() => {});
+      }
+    }
+  }
+
+  function setFilterTarget(key) {
+    filterTarget = key;
+    const hostActive = key === 'host';
+    filterTargetHostBtn?.classList.toggle('is-active', hostActive);
+    filterTargetGuestBtn?.classList.toggle('is-active', !hostActive);
+    filterTargetHostBtn?.setAttribute('aria-pressed', String(hostActive));
+    filterTargetGuestBtn?.setAttribute('aria-pressed', String(!hostActive));
+    renderFilterPicker();
+  }
+  filterTargetHostBtn?.addEventListener('click', () => setFilterTarget('host'));
+  filterTargetGuestBtn?.addEventListener('click', () => setFilterTarget('guest'));
+  if (solo) {
+    filterTargetHostBtn?.classList.add('hidden');
+    filterTargetGuestBtn?.classList.add('hidden');
+    $('filter-target-row')?.classList.add('hidden');
+  }
+  setFilterTarget(role);
+
+  // Tracker starts after the camera; failures degrade to no props.
+  createFaceTracker()
+    .then((tracker) => {
+      faceTracker = tracker;
+      if (filterStatusEl) filterStatusEl.textContent = 'Face tracking on. Pick a prop.';
+    })
+    .catch((err) => {
+      console.warn('Face tracking unavailable:', err?.message);
+      faceTrackingFailed = true;
+      if (filterStatusEl) filterStatusEl.textContent = 'Face tracking unavailable on this device. Filters are off.';
+    });
+
+  const FACE_TRACK_INTERVAL = isLowEnd ? 120 : 66;
+  function tryTrackFaces(now) {
+    if (!faceTracker || segDisabledByChoice || !previewActive || document.hidden) return;
+    if (now - lastFaceTrackAt < FACE_TRACK_INTERVAL) return;
+    const edited = slots.host.faceFilter !== 'none' || slots.guest.faceFilter !== 'none';
+    if (!edited) return;
+    lastFaceTrackAt = now;
+    for (const slot of [slots.host, slots.guest]) {
+      if (slot.faceFilter === 'none') continue;
+      const video = slot.video;
+      if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
+      try {
+        const result = faceTracker.detectForVideo(video, faceClock++);
+        const landmarks = firstFaceLandmarks(result);
+        const filter = getFaceFilter(slot.faceFilter);
+        const rawPose = landmarks && filter
+          ? faceFilterPlacement(landmarks, filter, video.videoWidth, video.videoHeight)
+          : null;
+        slot.facePose = blendFacePose(slot.facePose, rawPose);
+      } catch (err) {
+        console.warn('Face track frame failed:', err?.message);
+        return;
+      }
+    }
   }
 
   renderFilmPicker(sharedFilmId);
@@ -1477,6 +1644,7 @@ async function startSession(roomWatcher, opts = {}) {
       } else if (msg.type === 'caption') {
         currentCaption = String(msg.caption || '').slice(0, 40);
         stripCaptionInput.value = currentCaption;
+        if (stripCaptionRailInput) stripCaptionRailInput.value = currentCaption;
         if (selectionConfirmed) scheduleStripPreview();
       } else if (msg.type === 'frames-ready') {
         if (Number.isFinite(msg.count)) expectedFrameCount = Math.min(16, Math.max(0, Math.floor(msg.count)));
@@ -1485,6 +1653,11 @@ async function startSession(roomWatcher, opts = {}) {
       } else if (msg.type === 'film' || msg.type === 'look') {
         sharedFilmId = getFilmById(msg.filmId ?? msg.lookId).id;
         markFilmPicker(sharedFilmId);
+      } else if (msg.type === 'filter') {
+        // Peer-controlled: only the remote slot, only catalog ids.
+        if ((msg.slot === 'host' || msg.slot === 'guest') && msg.slot === otherRole && isFaceFilterId(msg.filterId)) {
+          setSlotFilter(msg.slot, msg.filterId, { announce: false });
+        }
       } else if (msg.type === 'mic') {
         remoteMicOn = msg.on !== false;
         renderParticipants();
@@ -1948,6 +2121,7 @@ async function startSession(roomWatcher, opts = {}) {
     stripEditorBtn?.classList.remove('hidden');
     renderThemePicker();
     stripCaptionInput.value = currentCaption;
+    if (stripCaptionRailInput) stripCaptionRailInput.value = currentCaption;
     scheduleStripPreview();
   }
 
@@ -1959,7 +2133,8 @@ async function startSession(roomWatcher, opts = {}) {
 
 
   function renderThemePicker() {
-    stripThemePickerEl.innerHTML = '';
+    const themeHosts = [stripThemePickerEl, stripThemeRailEl].filter(Boolean);
+    for (const h of themeHosts) h.innerHTML = '';
     for (const theme of STRIP_THEMES) {
       const tile = document.createElement('button');
       tile.type = 'button';
@@ -1983,12 +2158,20 @@ async function startSession(roomWatcher, opts = {}) {
         updateThemeActive();
         scheduleStripPreview();
       });
-      stripThemePickerEl.appendChild(tile);
+      for (const h of themeHosts) {
+        const t = tile.cloneNode(true);
+        t.addEventListener('click', () => tile.click());
+        h.appendChild(t);
+      }
     }
   }
 
   function updateThemeActive() {
-    for (const tile of stripThemePickerEl.querySelectorAll('.theme-tile')) {
+    const tiles = [
+      ...stripThemePickerEl.querySelectorAll('.theme-tile'),
+      ...(stripThemeRailEl?.querySelectorAll('.theme-tile') || [])
+    ];
+    for (const tile of tiles) {
       const active = tile.dataset.themeId === currentThemeId;
       tile.classList.toggle('is-active', active);
       tile.setAttribute('aria-pressed', String(active));
@@ -1996,12 +2179,16 @@ async function startSession(roomWatcher, opts = {}) {
   }
 
   let captionDebounceTimer = null;
-  stripCaptionInput.addEventListener('input', () => {
-    currentCaption = stripCaptionInput.value;
+  const onCaptionInput = (el) => () => {
+    currentCaption = el.value;
+    if (stripCaptionInput !== el) stripCaptionInput.value = currentCaption;
+    if (stripCaptionRailInput && stripCaptionRailInput !== el) stripCaptionRailInput.value = currentCaption;
     dataChannelManager?.sendJson({ type: 'caption', caption: currentCaption });
     clearTimeout(captionDebounceTimer);
     captionDebounceTimer = setTimeout(scheduleStripPreview, 260);
-  });
+  };
+  stripCaptionInput.addEventListener('input', onCaptionInput(stripCaptionInput));
+  stripCaptionRailInput?.addEventListener('input', onCaptionInput(stripCaptionRailInput));
 
   let stripPreviewTimer = null;
   let stripRenderInFlight = false;
@@ -2324,6 +2511,7 @@ async function startSession(roomWatcher, opts = {}) {
       const video = slot.video;
       if (!video || video.readyState < 2 || video.videoWidth === 0) continue;
       const filmId = sharedFilmId;
+      const prop = slotProp(slot);
       entries.push({
         key: slot.key,
         source: video,
@@ -2331,7 +2519,9 @@ async function startSession(roomWatcher, opts = {}) {
         sourceH: video.videoHeight,
         mask: usableMask(slot),
         filmId,
-        cssFilter: getFilmById(filmId).filter
+        cssFilter: getFilmById(filmId).filter,
+        propImage: prop?.img || null,
+        propPose: prop?.pose || null
       });
     }
     return entries;
@@ -2372,6 +2562,7 @@ async function startSession(roomWatcher, opts = {}) {
     rafId = requestAnimationFrame(frame);
     const t = now || performance.now();
     trySegment();
+    tryTrackFaces(t);
     voiceTick(t);
     try {
       if (reviewStageArea && !reviewStageArea.classList.contains('hidden') && reviewCompositor) {

@@ -119,6 +119,37 @@ export function drawableSize(source) {
   };
 }
 
+
+// Map a face pose from source-frame pixels into a slot rect drawn with
+// cover-fit. The compositor draws sources with fitCover, so a prop tracked
+// in source space must ride the same transform or it drifts off the face.
+export function mapPoseToRect(pose, srcW, srcH, dstW, dstH) {
+  if (!pose || !(srcW > 0) || !(srcH > 0)) return null;
+  const r = fitCover(srcW, srcH, dstW, dstH);
+  const sx = r.w / srcW;
+  const sy = r.h / srcH;
+  const scale = (sx + sy) / 2;
+  return {
+    x: r.x + pose.x * sx,
+    y: r.y + pose.y * sy,
+    width: pose.width * scale,
+    rotation: pose.rotation || 0
+  };
+}
+
+function drawProp(ctx, img, pose) {
+  const w = pose.width;
+  const h = (w * (img.naturalHeight || img.height || 1)) / (img.naturalWidth || img.width || 1);
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.rotate(pose.rotation || 0);
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = Math.max(2, w * 0.02);
+  ctx.shadowOffsetY = Math.max(1, w * 0.012);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
 function drawBackground(ctx, background, w, h) {
   ctx.globalCompositeOperation = 'source-over';
   if (background.kind === 'image' && background.img) {
@@ -386,6 +417,14 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
             sctx.restore();
           }
         }
+      }
+
+      // Face prop rides the cutout in slot space. Drawn after the matte
+      // so hats/glasses never get clipped by the silhouette, and before
+      // the film overlay so grain sits on the prop like camera light.
+      if (entry.propImage && entry.propPose) {
+        const mapped = mapPoseToRect(entry.propPose, entry.sourceW, entry.sourceH, sc.width, sc.height);
+        if (mapped) drawProp(sctx, entry.propImage, mapped);
       }
 
       // Film grain, tint and vignette ride on the cutout, not the backdrop.

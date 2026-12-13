@@ -46,6 +46,7 @@ No accounts. No uploads. Frames never touch a server. Duo rooms expire after two
 - **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at shutter time, keeps partial and soft-limb masks instead of trimming them to one component, sharpens edges, and decontaminates edge colours. A frame with nobody in it stays background-removed rather than falling back to the raw camera.
 - **Film grades.** Natural, Lagoon, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
+- **Face filters.** 28 hand-drawn props (eyewear, headwear, moustaches) tracked per person with MediaPipe FaceLandmarker and baked into every capture, the strip, and the recap. Host and guest choose independently; the remote choice syncs over the data channel with an allowlisted id check.
 - **Strip export.** Film, ticket, and editorial photostrip stocks (the picker previews the printed material, not just a colour), eight frame layouts, optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
 - **Video recap.** Per-shot clips stitched into a recap video (WebM or MP4 where supported), with stills as fallback.
 - **Voice and presence.** Microphone mute state and a speaking indicator during setup and photo selection.

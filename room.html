@@ -140,7 +140,7 @@
 
         <div class="scene-tabs" role="tablist" aria-label="Scene settings">
           <button id="scene-tab-backdrop" class="scene-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="scene-panel-backdrop" data-scene-tab="backdrop">Backdrop</button>
-          <button id="scene-tab-frame" class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-panel-frame" data-scene-tab="frame">Frame</button>
+          <button id="scene-tab-filter" class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-panel-filter" data-scene-tab="filter">Filters</button>
           <button id="scene-tab-film" class="scene-tab" type="button" role="tab" aria-selected="false" aria-controls="scene-panel-film" data-scene-tab="film">Film</button>
         </div>
 
@@ -150,9 +150,14 @@
             
           </section>
 
-          <section id="scene-panel-frame" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-frame" data-scene-panel="frame" hidden>
-            <div id="layout-picker" class="layout-grid" role="group" aria-label="Strip layout"></div>
-            
+          <section id="scene-panel-filter" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-filter" data-scene-panel="filter" hidden>
+            <div id="filter-target-row" class="filter-target-row" role="group" aria-label="Whose face">
+              <button id="filter-target-host" type="button" class="filter-target-btn is-active" aria-pressed="true">Host</button>
+              <button id="filter-target-guest" type="button" class="filter-target-btn" aria-pressed="false">Guest</button>
+            </div>
+            <p id="filter-status" class="scene-note" role="status">Finding your face…</p>
+            <div id="filter-picker" class="filter-grid" role="group" aria-label="Face filters"></div>
+            <p class="scene-note">Props sit on your face in the preview and in every photo. Host and guest pick independently.</p>
           </section>
 
           <section id="scene-panel-film" class="scene-panel" role="tabpanel" aria-labelledby="scene-tab-film" data-scene-panel="film" hidden>
@@ -205,10 +210,22 @@
       </div>
 
       <div id="strip-customization" class="hidden">
-        <div class="finish-grid">
+        <div class="finish-grid finish-proof">
           <div class="strip-preview-col">
             <div class="strip-preview-panel">
               <canvas id="strip-canvas" class="strip-canvas" aria-label="Photo strip preview"></canvas>
+            </div>
+          </div>
+          <div class="finish-rail">
+            <div class="finish-rail-controls">
+              <h3 class="grouplabel">Frame layout</h3>
+              <div id="finish-layout-rail" class="layout-grid" role="group" aria-label="Strip layout"></div>
+              <h3 class="grouplabel">Theme</h3>
+              <div id="strip-theme-rail" class="theme-grid" role="group" aria-label="Photostrip theme"></div>
+              <div class="caption-field">
+                <label for="strip-caption-rail-input">Caption</label>
+                <input id="strip-caption-rail-input" type="text" placeholder="Add a caption (optional)" maxlength="40" />
+              </div>
             </div>
             <div class="finish-downloads">
               <div class="finish-actions">
@@ -237,17 +254,19 @@
 
     <!-- Edit photostrip theme: fixed edge launcher. Zero layout space, so
          the strip preview keeps the full finish width. -->
-    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Edit photostrip theme">
+    <button id="strip-editor-fab" class="strip-editor-fab hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="strip-editor" aria-label="Photostrip settings">
       <svg class="icon strip-editor-fab-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-      <span class="strip-editor-fab-label">Edit theme</span>
+      <span class="strip-editor-fab-label">Paper &amp; shape</span>
     </button>
-    <div id="strip-editor" class="strip-editor-pop hidden" role="dialog" aria-label="Edit photostrip theme">
+    <div id="strip-editor" class="strip-editor-pop hidden" role="dialog" aria-label="Photostrip settings">
       <div class="strip-editor-pop-head">
-        <span>Edit photostrip theme</span>
+        <span>Photostrip settings</span>
         <button id="strip-editor-close" class="icon-btn" type="button" aria-label="Close theme editor">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
+      <h3 class="grouplabel">Frame layout</h3>
+      <div id="finish-layout-picker" class="layout-grid" role="group" aria-label="Strip layout"></div>
       <h3 class="grouplabel">Theme</h3>
       <div id="strip-theme-picker" class="theme-grid" role="group" aria-label="Photostrip theme"></div>
 

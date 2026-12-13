@@ -3301,3 +3301,188 @@ body.welcome-pending #boot-screen {
 body.solo-mode .mic-row,
 body.solo-mode .p-mic,
 body.solo-mode #review-mic-btn { display: none !important; }
+
+/* ---- Face filter tray (scene Filters tab) ------------------------------- */
+.filter-target-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+
+.filter-target-btn {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.filter-target-btn:hover { color: var(--ink); border-color: var(--faint); }
+
+.filter-target-btn.is-active {
+  background: var(--paper-3);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.filter-group-label {
+  grid-column: 1 / -1;
+  margin: 0.8rem 0 0.1rem;
+}
+
+.filter-group-label:first-child { margin-top: 0; }
+
+.filter-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.filter-tile:hover { border-color: var(--faint); color: var(--ink); }
+
+.filter-tile.is-active {
+  border-color: var(--accent);
+  color: var(--ink);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.filter-tile:focus-visible, .filter-target-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.filter-tile-none {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.filter-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  pointer-events: none;
+}
+
+.filter-art svg {
+  max-width: 100%;
+  max-height: 48px;
+  width: auto;
+  height: auto;
+}
+
+/* ---- Finish: large proofing view + settings rail -------------------------
+   Desktop: the strip gets the full stage column at viewport height; the
+   rail holds downloads and the editor inline (no popover). Mobile keeps
+   the single column with the strip capped so downloads stay in reach. */
+.finish-proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: clamp(1.2rem, 3vw, 2.5rem);
+  align-items: start;
+}
+
+.finish-proof .strip-preview-col {
+  position: sticky;
+  top: 1rem;
+}
+
+.finish-proof .strip-canvas {
+  max-height: calc(100dvh - 190px);
+}
+
+.finish-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  min-width: 0;
+}
+
+.finish-rail .finish-downloads { width: 100%; }
+
+.finish-rail-controls .layout-grid,
+.finish-rail-controls .theme-grid {
+  margin-bottom: 0.4rem;
+}
+
+@media (max-width: 980px) {
+  .finish-proof {
+    grid-template-columns: 1fr;
+  }
+
+  .finish-proof .strip-preview-col {
+    position: static;
+  }
+
+  .finish-proof .strip-canvas {
+    max-height: min(calc(100dvh - 330px), 56dvh, 480px);
+  }
+}
+
+@media (max-width: 980px) {
+  .finish-rail-controls { display: none; }
+}
+
+/* Finish proofing column must stretch: fit-content on the preview col
+   pinned the strip to its intrinsic 300px-ish width inside a wide
+   column. The canvas now fills the column (contain-fit, never stretch). */
+.finish-proof .strip-preview-col {
+  width: 100%;
+  max-width: 100%;
+}
+
+.finish-proof .strip-preview-panel {
+  width: 100%;
+}
+
+.finish-proof .strip-canvas {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 190px);
+  object-fit: contain;
+}
+
+/* Vertical strips stay tall but wide enough to proof: cap by height,
+   center in the column. */
+.finish-proof .strip-preview-panel:has(.strip-canvas[data-wide='false']) .strip-canvas {
+  width: auto;
+  height: calc(100dvh - 190px);
+  max-width: 100%;
+}
+
+/* Desktop finish: the live preview column has done its job once picked.
+   Hiding it gives the proofing view the full review width instead of
+   squeezing the strip into the choices column. */
+@media (min-width: 981px) {
+  #review-area:has(#strip-customization:not(.hidden)) .review-layout {
+    grid-template-columns: 1fr;
+  }
+
+  #review-area:has(#strip-customization:not(.hidden)) .review-stage-col {
+    display: none;
+  }
+}
