@@ -3,28 +3,79 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Two Shot is an online photobooth for one or two people. Shoot solo, or create a room and take photos together. No account. Photos are not stored." />
-  <meta name="robots" content="index, follow" />
-  <title>Two Shot: Online Photobooth for One or Two</title>
+  <meta name="description" content="Free online photobooth for one or two people. Shoot solo or together from your own cameras, pick a layout, remove backgrounds on-device, and download a photo strip. No account, no uploads." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="author" content="Two Shot" />
+  <meta name="theme-color" content="#0b1e26" />
+  <meta name="keywords" content="online photobooth, photobooth for two, solo photobooth, photo strip maker, background remover, private photobooth, remote photobooth" />
+  <title>Two Shot | Free Online Photobooth for One or Two — Photo Strip Maker</title>
   <link rel="canonical" href="https://two-shot-photobooth.vercel.app/" />
+  <meta name="google-site-verification" content="qQPZ6gU0bgcsr1MqT5Rl1sOt1bl5WPaKWptZTgWJUTQ" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Two Shot: Online Photobooth for One or Two" />
-  <meta property="og:description" content="Shoot solo, or create a room and take photos together. No account. Photos are not stored." />
+  <meta property="og:title" content="Two Shot | Free Online Photobooth for One or Two" />
+  <meta property="og:description" content="Free online photobooth for one or two people. Solo or together, on-device background removal, instant photo strip download. No account, no uploads." />
   <meta property="og:url" content="https://two-shot-photobooth.vercel.app/" />
   <meta property="og:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Two Shot online photobooth photo strip preview" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:site_name" content="Two Shot" />
   <meta property="og:site_name" content="Two Shot" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Two Shot: Online Photobooth for One or Two" />
-  <meta name="twitter:description" content="Shoot solo, or create a room and take photos together. No account. Photos are not stored." />
+  <meta name="twitter:title" content="Two Shot | Free Online Photobooth for One or Two" />
+  <meta name="twitter:description" content="Free online photobooth for one or two people. Solo or together, on-device background removal, instant photo strip download. No account, no uploads." />
   <meta name="twitter:image" content="https://two-shot-photobooth.vercel.app/og-preview.png" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://storage.googleapis.com" crossorigin />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/brand/favicon.svg" />
   <link rel="apple-touch-icon" href="/brand/favicon.svg" />
   <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/src/style.css" />
   <script src="/theme-boot.js"></script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"Two Shot","alternateName":"Two Shot: Online Photobooth for Two","url":"https://two-shot-photobooth.vercel.app/","description":"Online photobooth for two people. Create a room, share the code, take photos together. No account. Photos are not stored."}
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://two-shot-photobooth.vercel.app/#website",
+        "name": "Two Shot",
+        "alternateName": "Two Shot: Online Photobooth for One or Two",
+        "url": "https://two-shot-photobooth.vercel.app/",
+        "inLanguage": "en",
+        "description": "Free online photobooth for one or two people. Shoot solo or together, remove backgrounds on-device, download a photo strip. No account, no uploads."
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://two-shot-photobooth.vercel.app/#app",
+        "name": "Two Shot",
+        "url": "https://two-shot-photobooth.vercel.app/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any (modern browser)",
+        "browserRequirements": "Requires JavaScript and camera access. HTTPS or localhost.",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Browser photobooth for one or two people with on-device background removal, shared scenes, synchronized capture, and instant strip download.",
+        "featureList": [
+          "Solo photobooth with optional background removal",
+          "Two-person room with synchronized countdown",
+          "On-device background removal",
+          "Photo strip layouts including 4x1, 2x2, 1x4, 3x2, 4x2, 3x3, 2x3, 2x4",
+          "Photo strip PNG download",
+          "Recap video download",
+          "No account and no photo uploads"
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [{ "@type": "ListItem", "position": 1, "name": "Two Shot", "item": "https://two-shot-photobooth.vercel.app/" }]
+      }
+    ]
+  }
   </script>
 </head>
 <body class="landing">
@@ -46,6 +97,7 @@
     <section class="lobby-copy" aria-labelledby="lobby-title">
       <h1 id="lobby-title">Online photobooth<br />for one or two</h1>
       <p class="lede">Shoot solo, or create a room and take photos together from your own cameras. No account. Photos stay in your browser.</p>
+      <p class="seo-summary">Free online photo booth with on-device background removal. Pick a layout (4x1, 2x2, 1x4, 3x3 and more), take synchronized photos, choose your keepers, and download a photo strip or recap video instantly.</p>
 
       <div id="enter" class="entry" aria-label="Open or join a booth">
         <div class="tabs" role="tablist" aria-label="Open or join">

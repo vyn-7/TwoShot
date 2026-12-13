@@ -8,7 +8,9 @@ import {
 import {
   computeBlendAlpha,
   createSegmenter,
+  decontaminateEdges,
   extractPersonMask,
+  keepLargestPersonComponent,
   markGpuBroken,
   refineMask,
   sharpenConfidenceMask
@@ -756,6 +758,13 @@ function armSegWatchdog() {
 async function startSession(roomWatcher, opts = {}) {
   const solo = Boolean(opts.solo);
   const soloBgRemove = solo ? opts.bgRemove !== false : true; // duo always removes
+  if (solo) {
+    // No Ready step in solo: hide it before camera work even starts.
+    $('ready-btn')?.classList.add('hidden');
+    const sb = $('start-btn');
+    sb?.classList.remove('hidden');
+    if (sb) sb.disabled = false;
+  }
   const effectiveRoomId = solo ? (opts.soloCode || soloRoomId || roomId) : roomId;
   if (sessionStarting) return;
   sessionStarting = true;
@@ -1265,11 +1274,11 @@ async function startSession(roomWatcher, opts = {}) {
 
   // ---- Ready state -------------------------------------------------------
   function updateSoloReadyUI() {
-    readyBtn.textContent = iAmReady ? 'Un-ready' : 'Ready';
-    readyBtn.classList.toggle('ready-active', iAmReady);
+    // Solo has no Ready gate: hide the button, shutter always available.
+    readyBtn?.classList.add('hidden');
     startBtn.classList.remove('hidden');
-    startBtn.disabled = !iAmReady || sessionActive;
-    startBtn.title = iAmReady ? 'Start the countdown' : 'Press Ready first';
+    startBtn.disabled = sessionActive;
+    startBtn.title = 'Start the countdown';
   }
 
   function updateReadyUI(hostReady, guestReady) {
@@ -1316,11 +1325,7 @@ async function startSession(roomWatcher, opts = {}) {
   readyBtn.addEventListener('click', async () => {
     voice.resume();
     if (sessionActive) return;
-    if (solo) {
-      iAmReady = !iAmReady;
-      updateSoloReadyUI();
-      return;
-    }
+    if (solo) return; // no Ready in solo
     if (readyBtn.disabled) return;
     readyBtn.disabled = true;
     readyBtn.setAttribute('aria-busy', 'true');
@@ -1560,7 +1565,7 @@ async function startSession(roomWatcher, opts = {}) {
   startBtn.addEventListener('click', async () => {
     voice.resume();
     if (solo) {
-      if (sessionActive || !iAmReady) return;
+      if (sessionActive) return;
       beginPhotoboothSession(Date.now() + 400);
       return;
     }
@@ -2120,7 +2125,10 @@ async function startSession(roomWatcher, opts = {}) {
         try {
           const extracted = extractPersonMask(result);
           if (extracted) {
-            extracted.data = sharpenConfidenceMask(extracted.data, extracted.width, extracted.height);
+            extracted.data = keepLargestPersonComponent(
+              sharpenConfidenceMask(extracted.data, extracted.width, extracted.height),
+              extracted.width, extracted.height
+            );
             const smoothed = smoothMask(slot, extracted);
             const pxLen = smoothed.width * smoothed.height * 4;
             if (!slot.pixelsBuf || slot.pixelsBuf.length !== pxLen) {
@@ -2200,6 +2208,8 @@ async function startSession(roomWatcher, opts = {}) {
       c.width = width; c.height = height;
       const cx = c.getContext('2d', { willReadFrequently: true });
       cx.drawImage(slot.video, 0, 0, width, height);
+      let pixels = null;
+      try { pixels = cx.getImageData(0, 0, width, height); } catch { pixels = null; }
       let settled = false;
       const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
       const timer = setTimeout(() => finish(null), 1500);
@@ -2207,7 +2217,21 @@ async function startSession(roomWatcher, opts = {}) {
         segmenter.segmentForVideo(c, segClock++, (result) => {
           try {
             const m = extractPersonMask(result);
-            finish(m ? { data: sharpenConfidenceMask(m.data, m.width, m.height), width: m.width, height: m.height } : null);
+            if (!m) { finish(null); return; }
+            let px = pixels;
+            if (px && (px.width !== m.width || px.height !== m.height)) {
+              try {
+                const rc = document.createElement('canvas');
+                rc.width = m.width; rc.height = m.height;
+                const rx = rc.getContext('2d', { willReadFrequently: true });
+                rx.putImageData(px, 0, 0);
+                const tmp = document.createElement('canvas');
+                tmp.width = m.width; tmp.height = m.height;
+                tmp.getContext('2d').drawImage(rc, 0, 0, m.width, m.height);
+                px = tmp.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, m.width, m.height);
+              } catch { px = pixels; }
+            }
+            finish({ data: sharpenConfidenceMask(m.data, m.width, m.height), width: m.width, height: m.height, pixels: px });
           } catch { finish(null); }
           finally { clearTimeout(timer); try { result.close(); } catch {} }
         });
@@ -2217,13 +2241,27 @@ async function startSession(roomWatcher, opts = {}) {
 
   async function refinedEntries() {
     const base = buildEntries();
-    const masks = await Promise.all(base.map((e) => segmentSlotNow(slots[e.key], 960, 540)));
+    const masks = await Promise.all(base.map((e) => segmentSlotNow(slots[e.key], isLowEnd ? 384 : 512, isLowEnd ? 216 : 288)));
     return base.map((entry, i) => {
       const fresh = masks[i];
       const m = fresh && fresh.data.length ? fresh : entry.mask;
       if (!m?.data) return entry;
       const refined = refineMask(m.data, m.width, m.height);
-      return { ...entry, mask: { ...m, data: refined.data, pixels: null } };
+      let sourcePixels = null;
+      // Guided decontamination needs RGB at MASK resolution. The fresh
+      // capture canvas is 960x540; masks come back at model size. Resize
+      // RGB via offscreen to mask size, decontaminate, then let the
+      // compositor matte it (it re-applies destination-in).
+      if (fresh?.pixels && refined.data) {
+        try {
+          const mw = refined.width; const mh = refined.height;
+          if (fresh.pixels.width === mw && fresh.pixels.height === mh) {
+            const clean = decontaminateEdges(fresh.pixels.data, refined.data, mw, mh);
+            sourcePixels = new ImageData(new Uint8ClampedArray(clean), mw, mh);
+          }
+        } catch { sourcePixels = null; }
+      }
+      return { ...entry, mask: { ...m, data: refined.data, pixels: null }, sourcePixels };
     });
   }
 

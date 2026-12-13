@@ -361,6 +361,18 @@ export function createCompositor(canvas, width = 1280, height = 720, fastMode = 
         // this hot path free of canvas filters.
         sctx.drawImage(scratch, 0, 0, sc.width, sc.height);
         sctx.globalCompositeOperation = 'source-over';
+        // Edge decontamination (still path feeds pre-decontaminated pixels
+        // via entry.sourcePixels; live path skips for speed).
+        if (entry.sourcePixels) {
+          try {
+            const cur = sctx.getImageData(0, 0, sc.width, sc.height);
+            sctx.putImageData(entry.sourcePixels, 0, 0);
+            // Re-apply matte so decontaminated RGB gets the same alpha.
+            sctx.globalCompositeOperation = 'destination-in';
+            sctx.drawImage(scratch, 0, 0, sc.width, sc.height);
+            sctx.globalCompositeOperation = 'source-over';
+          } catch { /* cross-origin taint: keep matte-only result */ }
+        }
 
         if (mask.pixels && LIGHT_WRAP_ALPHA > 0) {
           const ring = lightWrapRing(entry.key, mask, scratch, sc.width, sc.height);

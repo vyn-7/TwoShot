@@ -8,6 +8,7 @@ import {
   getMaskDebug,
   meanAbsDiff,
   pickMaskIndex,
+  keepLargestPersonComponent,
   refineMask,
   resetMaskParityForTests,
   sharpenConfidenceMask,
@@ -196,4 +197,39 @@ test('refineMask trims edge fringe next to background', () => {
   assert.equal(out.data[2 * w + 2], 1);
   assert.ok(out.data[2 * w + 1] > 0, 'fringe should survive faintly, not vanish');
   assert.ok(out.data[2 * w + 1] > 0.3 && out.data[2 * w + 1] < 0.45, `fringe should be trimmed from ~0.77, got ${out.data[2 * w + 1]}`);
+});
+
+
+test('keepLargestPersonComponent removes stray background islands', () => {
+  const w = 9; const h = 5;
+  const d = new Float32Array(w * h);
+  const set = (x, y, v) => { d[y * w + x] = v; };
+  // main person block x=1..3, y=1..3
+  for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) set(x, y, 1);
+  // stray island x=7, y=1..2 (background object misclassified)
+  set(7, 1, 0.9); set(7, 2, 0.9); set(8, 2, 0.8);
+  // tiny speck tied weakly near person must also die (smaller component)
+  set(5, 3, 0.6);
+  const out = keepLargestPersonComponent(d, w, h);
+  assert.equal(out[1 * w + 1], 1, 'person core kept');
+  assert.equal(out[1 * w + 7], 0, 'stray island removed');
+  assert.equal(out[2 * w + 8], 0, 'stray island removed');
+  assert.equal(out[3 * w + 5], 0, 'small speck removed');
+  assert.equal(out[0], 0);
+});
+
+test('keepLargestPersonComponent keeps diagonal body parts connected', () => {
+  const w = 5; const h = 5;
+  const d = new Float32Array(w * h);
+  d[1 * w + 1] = 1; d[2 * w + 2] = 1; d[3 * w + 3] = 1; // diagonal chain (8-connected)
+  const out = keepLargestPersonComponent(d, w, h);
+  assert.equal(out[1 * w + 1], 1);
+  assert.equal(out[2 * w + 2], 1);
+  assert.equal(out[3 * w + 3], 1);
+});
+
+test('keepLargestPersonComponent is identity when mask is already one blob', () => {
+  const d = new Float32Array(16).fill(0.9);
+  const out = keepLargestPersonComponent(d, 4, 4);
+  assert.ok(out.every((v) => Math.abs(v - 0.9) < 1e-6));
 });

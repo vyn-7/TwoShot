@@ -206,6 +206,47 @@ export function getMaskDebug() {
   };
 }
 
+// Keep only the largest 8-connected foreground component. Selfie models
+// occasionally fire on background objects (a chair, a plant, a poster):
+// those islands show as stray body parts floating in the cutout. The
+// person is by far the largest blob; everything else is noise. Diagonal
+// (8-way) connectivity keeps arms/hair chains intact.
+export function keepLargestPersonComponent(data, width, height) {
+  const n = width * height;
+  const out = new Float32Array(n);
+  if (n === 0) return out;
+  const seen = new Uint8Array(n);
+  let best = null;
+  let bestSize = 0;
+  const fg = (i) => (data[i] ?? 0) > 0.08;
+  for (let start = 0; start < n; start++) {
+    if (seen[start] || !fg(start)) continue;
+    // BFS this component, recording members only if it wins.
+    const members = [];
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      members.push(i);
+      const x = i % width;
+      const y = (i - x) / width;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const xx = x + dx; const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+          const j = yy * width + xx;
+          if (!seen[j] && fg(j)) { seen[j] = 1; stack.push(j); }
+        }
+      }
+    }
+    if (members.length > bestSize) { bestSize = members.length; best = members; }
+  }
+  if (!best) return out;
+  for (const i of best) out[i] = data[i] ?? 0;
+  return out;
+}
+
 // Capture-time refinement. The live loop runs at higher resolution now,
 // but a still still gets one clean pass: sharpen the confidence curve,
 // drop low fringe, de-speckle, close 1px holes, then halve lone fringe
@@ -246,6 +287,9 @@ export function refineMask(data, width, height) {
       if (allFg) out[i] = 1;
     }
   }
+  // Drop every component except the person (stray background islands).
+  const largest = keepLargestPersonComponent(out, width, height);
+  for (let i = 0; i < n; i++) out[i] = largest[i];
   // Edge trim: a mid-confidence pixel (>=2 background neighbours) is mostly
   // room colour blended over the subject. Halve it; solid neighbours stay.
   const src3 = Float32Array.from(out);
@@ -265,4 +309,47 @@ export function refineMask(data, width, height) {
     }
   }
   return { data: out, width, height };
+}
+
+
+// Guided alpha decontamination for one still frame.
+// rgb: Uint8ClampedArray RGBA of the SOURCE frame at mask resolution.
+// mask: confidence Float32Array (same w/h). Returns RGBA where edge pixels
+// (0.05 < a < 0.9) have estimated background colour removed:
+//   fg = (px - (1-a)*bg) / a, clamped. bg is the colour of the nearest
+//   fully-background neighbour (searched up to 6px). Pixels landing at
+//   alpha 0/1 pass through untouched. Pure; caller owns the result.
+export function decontaminateEdges(rgb, mask, width, height) {
+  const n = width * height;
+  const out = new Uint8ClampedArray(rgb.length);
+  out.set(rgb);
+  const bgColorAt = (x, y) => {
+    for (let r = 1; r <= 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const xx = x + dx; const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+          const j = (yy * width + xx) * 4;
+          if ((mask[yy * width + xx] ?? 0) < 0.05) return [rgb[j], rgb[j+1], rgb[j+2]];
+        }
+      }
+    }
+    return null;
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const a = mask[i] ?? 0;
+      if (!(a > 0.05 && a < 0.9)) continue;
+      const bg = bgColorAt(x, y);
+      if (!bg) continue;
+      const o = i * 4;
+      for (let ch = 0; ch < 3; ch++) {
+        const fg = (rgb[o+ch] - (1-a)*bg[ch]) / a;
+        out[o+ch] = Math.max(0, Math.min(255, fg));
+      }
+    }
+  }
+  return out;
 }

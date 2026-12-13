@@ -40,10 +40,10 @@ No accounts. No uploads. Frames never touch a server. Duo rooms expire after two
 
 ## Features
 
-- **Solo booth.** Local-only session with optional background removal. No room row, no signaling, no server clock needed.
+- **Solo booth.** Local-only session with optional background removal. No room row, no signaling, no server clock needed. No Ready step: the shutter is always available.
 - **Two-person booth.** One host and one guest on a shared stage. Background removal is always on. Layouts: `together` (full bleed, bottom anchored, pair touching) and `split`.
 - **Server-synced countdown.** Capture times come from Supabase server time (`get_server_time()` plus a client offset), so both devices fire together.
-- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at 960x540 before compositing, with sharpened edges and fringe trim.
+- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at shutter time, keeps only the largest person component, sharpens edges, and decontaminates edge colours.
 - **Film grades.** Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
 - **Strip export.** Themes, frame layouts (2x2, 4x1, 1x4, 3x2, 4x2, 3x3, and more), optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
@@ -154,7 +154,7 @@ tests/                       Unit tests
 
 ## SEO
 
-The landing page is indexable. It includes canonical, Open Graph, and Twitter metadata, `WebSite` JSON-LD, `robots.txt`, and `sitemap.xml`. The room page is `noindex,nofollow` and excluded from the sitemap.
+The landing page is indexable. It includes a Google site verification tag, canonical, Open Graph and Twitter cards with a 1200x630 preview, `WebSite` and `WebApplication` JSON-LD, `robots.txt`, and `sitemap.xml`. Static fonts and photos carry cache headers. The room page is `noindex,nofollow,noarchive` and excluded from the sitemap.
 
 ## Known limits
 
