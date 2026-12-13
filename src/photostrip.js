@@ -13,7 +13,13 @@ export const STRIP_THEMES = [
   { id: 'rose', label: 'Rose Gold', design: 'ticket', bg: '#f9ebe0', text: '#5c2a2a', border: '#cfae8e', accent: '#f43f5e' },
   { id: 'mono', label: 'Monochrome', design: 'editorial', bg: '#000000', text: '#ffffff', border: '#444444', accent: '#aaaaaa' },
   { id: 'warm', label: 'Warm Film', design: 'film', bg: '#2d1b0e', text: '#f5e6d3', border: '#8b6f47', accent: '#d4a574' },
-  { id: 'cool', label: 'Cool Tone', design: 'editorial', bg: '#0d1b2a', text: '#e0e7ff', border: '#1e3a5f', accent: '#60a5fa' }
+  { id: 'cool', label: 'Cool Tone', design: 'editorial', bg: '#0d1b2a', text: '#e0e7ff', border: '#1e3a5f', accent: '#60a5fa' },
+  // Design-led stocks. These are not recolours: the renderer gives each
+  // `design` its own physical treatment (sprockets, perforations, plate
+  // rules), so the choice changes the object, not just the ink.
+  { id: 'contact', label: 'Contact Sheet', design: 'film', bg: '#f4f2ec', text: '#1b1a17', border: '#c9c4b8', accent: '#9a3412' },
+  { id: 'boarding', label: 'Boarding Pass', design: 'ticket', bg: '#f7f0df', text: '#2c2a26', border: '#d8c9a3', accent: '#8a6d2f' },
+  { id: 'gallery', label: 'Gallery Print', design: 'editorial', bg: '#fbfbf8', text: '#161616', border: '#d6d3cb', accent: '#555555' }
 ];
 
 // Frame layouts for the strip editor. Geometry lives in LAYOUT_GEOMETRIES;
@@ -274,8 +280,10 @@ export async function renderPhotoStrip({
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Decorative border pattern (subtle dots or lines depending on theme)
-  drawDecorativeBorder(ctx, theme, geometry);
+  // Stock treatment comes from the theme's DESIGN, not its colours:
+  // film gets sprockets and grain, ticket stock gets perforations and a
+  // tear line, editorial stock gets plate rules and crop marks.
+  drawThemeStock(ctx, theme, geometry, canvas.height);
 
   // Photos — cover-fit into each cell, the way the recap draws them. A
   // plain stretch would warp 16:9 captures in non-16:9 cells (the 2x2
@@ -305,46 +313,228 @@ export async function renderPhotoStrip({
   return canvas;
 }
 
-function drawDecorativeBorder(ctx, theme, geometry) {
-  // Subtle decorative corner dots for film-style themes; thin rules for classic.
-  const borderColor = theme.border || '#e2e8f0';
-  ctx.save();
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1;
+// ---- Stock treatments ----------------------------------------------------
+// A theme is a material, not a fill colour. `design` decides the physical
+// marks printed on the stock: film sprockets and grain, ticket
+// perforations and a tear line, or an editorial plate with crop marks.
 
-  // Small decorative dots at the four corners
-  const corners = [
-    { x: geometry.padding - 6, y: geometry.padding - 6 },
-    { x: geometry.canvasW - geometry.padding + 6, y: geometry.padding - 6 },
-    { x: geometry.padding - 6, y: geometry.canvasH - geometry.padding + 6 },
-    { x: geometry.canvasW - geometry.padding + 6, y: geometry.canvasH - geometry.padding + 6 }
-  ];
+function colorLuminance(hex) {
+  const m = /^#?([\da-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return 0;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
 
-  // Only draw for themes that feel more decorative (film, vintage, night, rose)
-  const decorativeThemes = ['film', 'vintage', 'night', 'rose'];
-  if (decorativeThemes.includes(theme.id)) {
-    for (const c of corners) {
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = theme.border;
+function stockMark(theme, alpha) {
+  return colorLuminance(theme.bg) < 0.45
+    ? `rgba(255, 255, 255, ${alpha})`
+    : `rgba(0, 0, 0, ${alpha})`;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawFilmStock(ctx, theme, geometry, totalH) {
+  const side = Math.max(9, Math.floor(geometry.padding / 2));
+  const holeW = Math.max(5, Math.round(side * 0.55));
+  const holeH = Math.max(7, Math.round(side * 0.8));
+  const bottom = totalH - geometry.footerH - side;
+  ctx.fillStyle = stockMark(theme, 0.34);
+  for (let y = geometry.padding; y <= bottom - holeH; y += holeH * 2) {
+    for (const x of [side - holeW / 2, geometry.canvasW - side - holeW / 2]) {
+      roundRectPath(ctx, x, y, holeW, holeH, 2);
       ctx.fill();
     }
-    // Thin decorative line along the top edge between corner dots
-    ctx.beginPath();
-    ctx.moveTo(geometry.padding + 6, geometry.padding - 4);
-    ctx.lineTo(geometry.canvasW - geometry.padding - 6, geometry.padding - 4);
-    ctx.stroke();
   }
 
-  // A very subtle decorative line above the footer for all themes
+  // Film edge rules bounding the sprocket columns.
+  ctx.strokeStyle = stockMark(theme, 0.14);
+  ctx.lineWidth = 1;
+  const railL = side + holeW / 2 + 2;
+  const railR = geometry.canvasW - side - holeW / 2 - 2;
   ctx.beginPath();
-  ctx.moveTo(geometry.padding, geometry.canvasH - geometry.footerH - 6);
-  ctx.lineTo(geometry.canvasW - geometry.padding, geometry.canvasH - geometry.footerH - 6);
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 0.5;
+  ctx.moveTo(railL, geometry.padding - 4);
+  ctx.lineTo(railL, bottom + 4);
+  ctx.moveTo(railR, geometry.padding - 4);
+  ctx.lineTo(railR, bottom + 4);
   ctx.stroke();
 
+  // Deterministic sparse grain: same stock every render, photos stay clean.
+  let seed = 1103;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  ctx.fillStyle = stockMark(theme, 0.06);
+  const dots = Math.min(520, Math.round((geometry.canvasW * totalH) / 2200));
+  for (let i = 0; i < dots; i++) {
+    ctx.fillRect(Math.floor(rand() * geometry.canvasW), Math.floor(rand() * totalH), 1, 1);
+  }
+}
+
+function drawTicketStock(ctx, theme, geometry, totalH) {
+  const mark = stockMark(theme, 0.3);
+  const r = Math.max(1.8, geometry.padding * 0.07);
+  const step = Math.max(20, geometry.padding * 0.8);
+  ctx.fillStyle = mark;
+
+  // Perforated top and bottom edges.
+  for (let x = geometry.padding + 8; x <= geometry.canvasW - geometry.padding - 8; x += step) {
+    ctx.beginPath(); ctx.arc(x, 12, r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, totalH - 12, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // Perforated side edges down the photo block.
+  for (let y = geometry.padding + 8; y <= totalH - geometry.footerH - 8; y += step) {
+    ctx.beginPath(); ctx.arc(10, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(geometry.canvasW - 10, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Tear line + punched stubs above the footer.
+  const tearY = totalH - geometry.footerH + 2;
+  ctx.save();
+  ctx.strokeStyle = stockMark(theme, 0.24);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([7, 7]);
+  ctx.beginPath();
+  ctx.moveTo(geometry.padding, tearY);
+  ctx.lineTo(geometry.canvasW - geometry.padding, tearY);
+  ctx.stroke();
   ctx.restore();
+
+  ctx.fillStyle = mark;
+  const notchR = Math.max(3, geometry.padding * 0.16);
+  for (const x of [geometry.padding / 2, geometry.canvasW - geometry.padding / 2]) {
+    ctx.beginPath(); ctx.arc(x, tearY, notchR, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawEditorialStock(ctx, theme, geometry, totalH) {
+  const inset = Math.max(8, Math.round(geometry.padding * 0.3));
+  ctx.strokeStyle = stockMark(theme, 0.18);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(inset, inset, geometry.canvasW - inset * 2, totalH - inset * 2);
+  ctx.strokeStyle = stockMark(theme, 0.09);
+  ctx.strokeRect(inset + 4, inset + 4, geometry.canvasW - (inset + 4) * 2, totalH - (inset + 4) * 2);
+
+  // Crop marks at the corners of the photo plate.
+  const left = geometry.padding;
+  const right = geometry.canvasW - geometry.padding;
+  const top = geometry.padding;
+  const bottom = totalH - geometry.footerH;
+  const tick = Math.max(9, Math.round(geometry.padding * 0.3));
+  ctx.strokeStyle = stockMark(theme, 0.45);
+  ctx.beginPath();
+  ctx.moveTo(left - tick, top); ctx.lineTo(left, top);
+  ctx.moveTo(left, top - tick); ctx.lineTo(left, top);
+  ctx.moveTo(right + tick, top); ctx.lineTo(right, top);
+  ctx.moveTo(right, top - tick); ctx.lineTo(right, top);
+  ctx.moveTo(left - tick, bottom); ctx.lineTo(left, bottom);
+  ctx.moveTo(left, bottom + tick); ctx.lineTo(left, bottom);
+  ctx.moveTo(right + tick, bottom); ctx.lineTo(right, bottom);
+  ctx.moveTo(right, bottom + tick); ctx.lineTo(right, bottom);
+  ctx.stroke();
+
+  ctx.strokeStyle = stockMark(theme, 0.28);
+  ctx.beginPath();
+  ctx.moveTo(left, bottom + 4);
+  ctx.lineTo(right, bottom + 4);
+  ctx.stroke();
+}
+
+function drawThemeStock(ctx, theme, geometry, totalH) {
+  ctx.save();
+  const design = theme.design || 'editorial';
+  if (design === 'film') drawFilmStock(ctx, theme, geometry, totalH);
+  else if (design === 'ticket') drawTicketStock(ctx, theme, geometry, totalH);
+  else drawEditorialStock(ctx, theme, geometry, totalH);
+  ctx.restore();
+}
+
+// Tiny physical sample of the stock for the theme picker. Drawing the
+// design (not just the fill) is what makes the tiles read as materials.
+export function paintThemeSwatch(canvasEl, themeId) {
+  if (!canvasEl?.getContext) return;
+  const theme = STRIP_THEMES.find((t) => t.id === themeId) || STRIP_THEMES[0];
+  const w = canvasEl.width;
+  const h = canvasEl.height;
+  if (!w || !h) return;
+  const ctx = canvasEl.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const pad = Math.round(w * 0.24);
+  const frameH = Math.round(h * 0.28);
+  const gap = Math.round(h * 0.07);
+  const frameY = Math.round(h * 0.18);
+  ctx.fillStyle = stockMark(theme, 0.26);
+  ctx.fillRect(pad, frameY, w - pad * 2, frameH);
+  ctx.fillRect(pad, frameY + frameH + gap, w - pad * 2, frameH);
+
+  const design = theme.design || 'editorial';
+  if (design === 'film') {
+    const sw = Math.max(2, Math.round(w * 0.1));
+    const sh = Math.max(3, Math.round(h * 0.055));
+    ctx.fillStyle = stockMark(theme, 0.55);
+    for (let y = Math.round(h * 0.1); y < h - sh; y += sh * 2.2) {
+      ctx.fillRect(1, y, sw, sh);
+      ctx.fillRect(w - 1 - sw, y, sw, sh);
+    }
+  } else if (design === 'ticket') {
+    ctx.fillStyle = stockMark(theme, 0.42);
+    const r = Math.max(1, Math.round(w * 0.03));
+    for (let x = Math.round(w * 0.16); x < w; x += Math.round(w * 0.16)) {
+      ctx.beginPath(); ctx.arc(x, r + 1.5, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, h - r - 1.5, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.save();
+    ctx.strokeStyle = stockMark(theme, 0.32);
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(0, h - Math.round(h * 0.14));
+    ctx.lineTo(w, h - Math.round(h * 0.14));
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    // Editorial plate: outer rule, crop ticks at the photo corners and a
+    // caption rule. At tile size the marks still read as a printed sheet.
+    ctx.strokeStyle = stockMark(theme, 0.32);
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+
+    const tick = Math.max(2, Math.round(w * 0.06));
+    const top = frameY;
+    const bottom = frameY + frameH * 2 + gap;
+    const left = pad;
+    const right = pad + (w - pad * 2);
+    ctx.strokeStyle = stockMark(theme, 0.55);
+    ctx.beginPath();
+    ctx.moveTo(left - tick, top); ctx.lineTo(left, top);
+    ctx.moveTo(left, top - tick); ctx.lineTo(left, top);
+    ctx.moveTo(right + tick, top); ctx.lineTo(right, top);
+    ctx.moveTo(right, top - tick); ctx.lineTo(right, top);
+    ctx.moveTo(left - tick, bottom); ctx.lineTo(left, bottom);
+    ctx.moveTo(left, bottom + tick); ctx.lineTo(left, bottom);
+    ctx.moveTo(right + tick, bottom); ctx.lineTo(right, bottom);
+    ctx.moveTo(right, bottom + tick); ctx.lineTo(right, bottom);
+    ctx.stroke();
+
+    ctx.strokeStyle = stockMark(theme, 0.28);
+    ctx.beginPath();
+    ctx.moveTo(pad, bottom + Math.round(h * 0.09));
+    ctx.lineTo(w - pad, bottom + Math.round(h * 0.09));
+    ctx.stroke();
+  }
 }
 
 export function downloadBlob(blob, filename) {

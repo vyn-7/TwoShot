@@ -8,7 +8,8 @@ import {
   segmentationCanvasSize,
   suppressBackgroundColoredFringe,
   sharpenConfidenceMask,
-  videoFrameCount
+  videoFrameCount,
+  isMaskUsable
 } from '../src/segmentation.js';
 
 function fakeMask(fill, n = 100, w = 10, h = 10) {
@@ -219,6 +220,15 @@ test('segmentationCanvasSize preserves camera aspect', () => {
   assert.deepEqual(segmentationCanvasSize(720,1280,512), {width:288,height:512});
   assert.deepEqual(segmentationCanvasSize(320,240,512), {width:320,height:240});
   assert.deepEqual(segmentationCanvasSize(0,0,512), {width:512,height:288});
+});
+
+test('an all-zero mask is a usable "no person" answer, not a dead graph', () => {
+  const empty = { data: new Float32Array(4), width: 2, height: 2 };
+  assert.equal(isMaskUsable(empty, 1000, 999), true, 'fresh empty mask must still cut the background out');
+  // Staleness is the real dead-graph signal.
+  assert.equal(isMaskUsable(empty, 6000, 1000), false, 'stale mask falls back to raw feed');
+  assert.equal(isMaskUsable(null, 1000, 999), false);
+  assert.equal(isMaskUsable({ data: new Float32Array(0) }, 1000, 999), false);
 });
 
 test('refineMask keeps soft two-wide arm above the matte floor', () => {

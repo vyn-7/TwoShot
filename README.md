@@ -19,7 +19,7 @@
   <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=flat-square&logo=webrtc&logoColor=white" />
   <img alt="MediaPipe" src="https://img.shields.io/badge/MediaPipe-009688?style=flat-square&logo=mediapipe&logoColor=white" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/tests-114%20passing-brightgreen?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/tests-110%20passing-brightgreen?style=flat-square" />
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
 
 Start with a welcome dialog. Choose solo or two-person mode, pick a layout from visual tiles, and continue. The camera starts only after you continue.
 
-Solo mode runs entirely in your browser. No room, no passcode, no server. You can turn background removal on or off. Solo layouts include 2x2, 3x2, 4x2, 3x3, 4x1, and 1x4.
+Solo mode runs entirely in your browser. No room, no passcode, no server. You can turn background removal on or off. Solo layouts include all eight strip shapes: 4x1, 2x2, 1x4, 3x2, 4x2, 3x3, 2x3, and 2x4.
 
 Two-person mode opens a short-lived room. Each browser removes its own background locally, composites both people onto a shared scene, and shows a live preview with the host on the left and the guest on the right, stuck close together. The host starts a countdown synced to server time. You pick the keepers, then download the strip or a recap video.
 
@@ -43,10 +43,10 @@ No accounts. No uploads. Frames never touch a server. Duo rooms expire after two
 - **Solo booth.** Local-only session with optional background removal. No room row, no signaling, no server clock needed. No Ready step: the shutter is always available.
 - **Two-person booth.** One host and one guest on a shared stage. Background removal is always on. Layouts: `together` (full bleed, bottom anchored, pair touching) and `split`.
 - **Server-synced countdown.** Capture times come from Supabase server time (`get_server_time()` plus a client offset), so both devices fire together.
-- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at shutter time, keeps only the largest person component, sharpens edges, and decontaminates edge colours.
-- **Film grades.** Natural, Amber, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
+- **On-device background removal.** MediaPipe selfie segmentation runs in the browser. A GPU failure falls back to CPU automatically. Capture re-segments each still at shutter time, keeps partial and soft-limb masks instead of trimming them to one component, sharpens edges, and decontaminates edge colours. A frame with nobody in it stays background-removed rather than falling back to the raw camera.
+- **Film grades.** Natural, Lagoon, Tungsten, Noir, Sepia, Chrome, Faded, Moonlight, Rose, Flash. Graded per person before compositing.
 - **Shared scenes.** Procedural backdrops selected by the host, rendered identically on both screens.
-- **Strip export.** Themes, frame layouts (2x2, 4x1, 1x4, 3x2, 4x2, 3x3, and more), optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
+- **Strip export.** Film, ticket, and editorial photostrip stocks (the picker previews the printed material, not just a colour), eight frame layouts, optional caption, keeper selection, PNG download. The site URL stays in the footer even when a caption is set.
 - **Video recap.** Per-shot clips stitched into a recap video (WebM or MP4 where supported), with stills as fallback.
 - **Voice and presence.** Microphone mute state and a speaking indicator during setup and photo selection.
 - **Passcode rooms.** Passcode is optional. With one, it derives an AES-GCM key (PBKDF2, room-bound salt) that seals all SDP and ICE signaling. Without one, the room code alone admits the guest and signaling uses a room-bound key.

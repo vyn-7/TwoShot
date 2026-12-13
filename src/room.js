@@ -10,6 +10,7 @@ import {
   createSegmenter,
   decontaminateEdges,
   extractPersonMask,
+  isMaskUsable,
   markGpuBroken,
   refineMask,
   segmentationCanvasSize,
@@ -28,6 +29,7 @@ import { fetchServerOffset, startCountdown, getServerNow } from './countdown.js'
 import {
   STRIP_THEMES,
   renderPhotoStrip,
+  paintThemeSwatch,
   downloadBlob
 } from './photostrip.js';
 import { generateRecapVideo, isRecapSupported, recapExtensionForMimeType } from './recap.js';
@@ -317,36 +319,70 @@ $('welcome-bg-toggle')?.addEventListener('click', (e) => {
 });
 $('welcome-continue')?.addEventListener('click', confirmWelcome);
 
-const stripEditorHint = $('strip-editor-hint'); // null after slim tab; kept for sync calls
 const stripEditorBtn = $('strip-editor-fab');
 const stripEditorPop = $('strip-editor');
 const stripEditorClose = $('strip-editor-close');
 let stripEditorOpen = false;
+let stripEditorHideTimer = null;
+const stripEditorSheetQuery = window.matchMedia('(max-width: 640px)');
 
 function positionStripEditor() {
   if (!stripEditorPop || !stripEditorBtn || !stripEditorOpen) return;
+  // Phones: a bottom sheet owns the width and the thumb zone; CSS places
+  // it, so inline coordinates must be cleared.
+  const sheet = stripEditorSheetQuery.matches;
+  stripEditorPop.classList.toggle('is-sheet', sheet);
+  if (sheet) {
+    stripEditorPop.style.left = '';
+    stripEditorPop.style.top = '';
+    return;
+  }
   const btn = stripEditorBtn.getBoundingClientRect();
-  const pop = stripEditorPop.getBoundingClientRect();
+  // offsetWidth/Height ignore the opening scale transform, so clamping
+  // stays correct when a resize lands mid-animation.
+  const popW = stripEditorPop.offsetWidth;
+  const popH = stripEditorPop.offsetHeight;
   const margin = 12;
-  // Tab sits at the right edge, vertically centered: popover opens to
-  // its left, vertically centered with the tab.
-  let left = btn.left - pop.width - 8;
-  let top = btn.top + btn.height / 2 - pop.height / 2;
-  left = Math.max(margin, Math.min(left, window.innerWidth - pop.width - margin));
-  if (top < margin) top = Math.min(btn.bottom + 8, window.innerHeight - pop.height - margin);
+  // The launcher is a bottom-right pill: open above it, right-aligned,
+  // then clamp both axes so the popover never leaves the viewport.
+  let left = btn.right - popW;
+  let top = btn.top - popH - 8;
+  left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+  top = Math.max(margin, Math.min(top, window.innerHeight - popH - margin));
   stripEditorPop.style.left = `${Math.round(left)}px`;
-  stripEditorPop.style.top = `${Math.round(Math.max(margin, top))}px`;
+  stripEditorPop.style.top = `${Math.round(top)}px`;
 }
 
 function setStripEditorOpen(open) {
-  stripEditorOpen = open;
-  stripEditorPop?.classList.toggle('hidden', !open);
-  stripEditorBtn?.setAttribute('aria-expanded', String(open));
+  if (!stripEditorPop || !stripEditorBtn) return;
+  clearTimeout(stripEditorHideTimer);
   if (open) {
+    stripEditorOpen = true;
+    stripEditorPop.classList.remove('hidden', 'is-closing');
+    stripEditorBtn.setAttribute('aria-expanded', 'true');
     positionStripEditor();
-    requestAnimationFrame(positionStripEditor);
+    // Position first, then animate. Re-triggering the class restarts the
+    // slide-and-expand even if the popover was closed mid-animation.
+    requestAnimationFrame(() => {
+      if (!stripEditorOpen) return;
+      positionStripEditor();
+      stripEditorPop.classList.remove('is-opening');
+      void stripEditorPop.offsetWidth;
+      stripEditorPop.classList.add('is-opening');
+    });
     stripEditorClose?.focus();
+    return;
   }
+
+  stripEditorOpen = false;
+  stripEditorBtn.setAttribute('aria-expanded', 'false');
+  stripEditorPop.classList.remove('is-opening');
+  stripEditorPop.classList.add('is-closing');
+  stripEditorHideTimer = setTimeout(() => {
+    if (stripEditorOpen) return;
+    stripEditorPop.classList.add('hidden');
+    stripEditorPop.classList.remove('is-closing');
+  }, 180);
 }
 
 stripEditorBtn?.addEventListener('click', () => setStripEditorOpen(!stripEditorOpen));
@@ -368,6 +404,7 @@ document.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('resize', positionStripEditor);
 window.addEventListener('scroll', positionStripEditor, { passive: true });
+stripEditorSheetQuery.addEventListener?.('change', positionStripEditor);
 
 
 async function copyInvite() {
@@ -1435,7 +1472,6 @@ async function startSession(roomWatcher, opts = {}) {
         if (STRIP_THEMES.some((t) => t.id === msg.themeId)) {
           currentThemeId = msg.themeId;
           updateThemeActive();
-          syncStripEditorHint();
           if (selectionConfirmed) scheduleStripPreview();
         }
       } else if (msg.type === 'caption') {
@@ -1922,12 +1958,6 @@ async function startSession(roomWatcher, opts = {}) {
 
 
 
-  function syncStripEditorHint() {
-    if (!stripEditorHint) return;
-    const theme = STRIP_THEMES.find((t) => t.id === currentThemeId);
-    stripEditorHint.textContent = `${theme?.label || 'Classic'}`;
-  }
-
   function renderThemePicker() {
     stripThemePickerEl.innerHTML = '';
     for (const theme of STRIP_THEMES) {
@@ -1936,10 +1966,13 @@ async function startSession(roomWatcher, opts = {}) {
       tile.className = 'theme-tile' + (theme.id === currentThemeId ? ' is-active' : '');
       tile.dataset.themeId = theme.id;
       tile.setAttribute('aria-pressed', String(theme.id === currentThemeId));
-      const chip = document.createElement('span');
+      // The tile previews the material (sprockets, perforations, plate
+      // rules), not only its fill colour.
+      const chip = document.createElement('canvas');
       chip.className = 'theme-chip';
-      chip.style.background = theme.bg;
-      chip.style.borderColor = theme.border;
+      chip.width = 64;
+      chip.height = 84;
+      paintThemeSwatch(chip, theme.id);
       const name = document.createElement('span');
       name.className = 'theme-name';
       name.textContent = theme.label;
@@ -1948,7 +1981,6 @@ async function startSession(roomWatcher, opts = {}) {
         currentThemeId = theme.id;
         dataChannelManager?.sendJson({ type: 'theme', themeId: currentThemeId });
         updateThemeActive();
-        syncStripEditorHint();
         scheduleStripPreview();
       });
       stripThemePickerEl.appendChild(tile);
@@ -2278,21 +2310,11 @@ async function startSession(roomWatcher, opts = {}) {
 
   function usableMask(slot) {
     if (segDisabledByChoice || !segmenter) return null;
+    // Empty is valid: the model reports "no person", so the cutout is
+    // empty and the scene shows instead of the raw room. Only a stale
+    // mask (the graph stopped calling back) falls back to the raw feed.
     const m = slot.lastMask;
-    if (!m?.data || m.data.length === 0) return null;
-    // Dead-graph masks are empty (mean ~0): compositing them erases the
-    // person entirely ("background remover stopped recognizing faces" in
-    // downloads). Raw feed beats an invisible cutout.
-    let sum = 0;
-    const step = Math.max(1, Math.floor(m.data.length / 256));
-    let n = 0;
-    for (let i = 0; i < m.data.length; i += step) { sum += m.data[i]; n++; }
-    const mean = n ? sum / n : 0;
-    if (mean < 0.02) {
-      slot.lastSegAt = 0; // force re-acquisition next frame
-      return null;
-    }
-    if (performance.now() - (slot.lastSegAt || 0) > 4000) return null; // stale
+    if (!isMaskUsable(m, performance.now(), slot.lastSegAt)) return null;
     return m;
   }
 

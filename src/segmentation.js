@@ -106,6 +106,18 @@ export function extractPersonMask(result) {
   return { data, width, height };
 }
 
+// Liveness policy for the live mask, not a content policy.
+// An all-zero mask is a real answer from the model: nobody is in frame.
+// Compositing it makes the person disappear and the scene show through,
+// which is the intended "background removed" result. Treating emptiness
+// as "segmentation is dead" and falling back to the raw camera feed is a
+// bug: stepping out of frame used to switch background removal off.
+// A genuinely dead graph stops calling back, so staleness is the signal.
+export function isMaskUsable(mask, nowMs, lastSegAt, staleMs = 4000) {
+  if (!mask?.data || mask.data.length === 0) return false;
+  return nowMs - (lastSegAt || 0) <= staleMs;
+}
+
 // Contrast curve for model confidences. Selfie-segmenter edges are soft;
 // compositing that softness verbatim leaves a translucent background halo.
 // This S-curve kills only the deepest fringe, keeps the uncertain band

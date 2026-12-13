@@ -2041,40 +2041,42 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 }
 
 .finish-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
-  gap: clamp(1.2rem, 3vw, 2.5rem);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
 }
 
+/* The preview box is a mount, not a stage: it shrinks to the strip and
+   never reserves viewport height it does not use. */
 .strip-preview-panel {
-  position: sticky;
-  top: 1rem;
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0.8rem;
   background: var(--paper-2);
   border: 1px solid var(--line);
   border-radius: 18px;
-  padding: 1.2rem;
-  min-height: 0;
-  height: auto;
-  max-height: calc(100dvh - 150px);
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: auto;
+  overflow: hidden;
 }
 
+/* Contain-fit, never stretch. The cap keeps the strip + downloads inside
+   one desktop viewport and leaves the bottom-right corner clear for the
+   fixed theme launcher. Derived from the viewport minus topbar, mount
+   padding, actions and launcher, so short laptops and tall monitors both
+   fill the available column without overlap. */
 .strip-canvas {
-  max-width: 100%;
-  max-height: 100%;
+  display: block;
   width: auto;
   height: auto;
-  display: block;
-  border-radius: 12px;
+  max-width: 100%;
+  max-height: min(calc(100dvh - 330px), 640px);
+  border-radius: 10px;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.4);
-}
-
-.finish-controls {
-  min-width: 0;
 }
 
 .theme-grid {
@@ -2106,11 +2108,17 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
 }
 
 .theme-chip {
-  width: 22px;
-  height: 28px;
+  width: 32px;
+  height: 42px;
   flex: none;
-  border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 7px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  background: #fff;
+}
+
+.theme-tile.is-active .theme-chip {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .theme-name {
@@ -2141,7 +2149,7 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  margin-top: 1.5rem;
+  margin-top: 0;
 }
 
 .finish-actions .btn {
@@ -2250,14 +2258,6 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
     grid-template-columns: 7rem 1fr;
   }
 
-  .finish-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .strip-preview-panel {
-    position: static;
-    min-height: 0;
-  }
 }
 
 @media (max-width: 820px) {
@@ -2473,8 +2473,10 @@ body:has(#strip-customization:not(.hidden)) .steps li[data-step='export'] .step-
     width: 100%;
   }
 
+  /* Theme chips are physical samples now: two columns still fit on a
+     phone and keep the 12+ stocks reachable without a long scroll. */
   .theme-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
   }
 
   .finish-secondary .btn {
@@ -2795,78 +2797,30 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   }
 }
 
-/* Finish controls: own scroll region on short screens so every control
-   stays reachable without the page scrolling. */
-.finish-controls {
-  min-height: 0;
-}
-
-@media (max-height: 900px) and (min-width: 981px) {
-  .finish-controls {
-    max-height: calc(100dvh - 150px);
-    overflow-y: auto;
-    padding-right: 0.4rem;
-  }
-}
-
+/* Mobile finish: one scrollable column, artifact first, actions directly
+   under the mount. The live mini-stage folds away once customization
+   starts so the page needs one short scroll instead of three.
+   Wide strips are width-driven; tall strips are height-capped. */
 @media (max-width: 980px) {
+  #review-area:has(#strip-customization:not(.hidden)) .review-stage-col {
+    display: none;
+  }
+
   .finish-grid {
-    grid-template-columns: 1fr;
+    gap: 0.8rem;
   }
 
   .strip-preview-panel {
-    position: static;
-    height: auto;
-    max-height: 38dvh;
-    width: min(100%, 520px);
-    margin-inline: auto;
+    padding: 0.7rem;
   }
 
-  .strip-preview-panel .strip-canvas {
-    height: auto;
-    max-height: 100%;
-    width: auto;
+  /* Use the spare portrait height, but never grow into the fixed theme
+     launcher or the download actions. */
+  .strip-canvas {
+    max-height: min(calc(100dvh - 340px), 56dvh, 480px);
   }
 
   .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
-    width: 100%;
-    height: auto;
-  }
-
-  .finish-controls {
-    max-height: none;
-    overflow: visible;
-  }
-}
-
-/* Wide (horizontal) strips: fit by width, centered vertically. */
-.strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
-  height: auto;
-  max-height: none;
-  width: 100%;
-}
-
-/* Finish on mobile: preview first (compact), controls immediately below.
-   The review mini-stage stays available above for talking, but the
-   strip preview must not dominate: cap by height, center horizontally. */
-@media (max-width: 980px) {
-  #strip-customization .finish-grid {
-    gap: 1rem;
-  }
-
-  #strip-customization .strip-preview-panel {
-    height: auto;
-    max-height: 44dvh;
-  }
-
-  #strip-customization .strip-canvas {
-    height: auto;
-    width: auto;
-    max-width: 100%;
-    max-height: 100%;
-  }
-
-  #strip-customization .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
     width: 100%;
     height: auto;
     max-height: 100%;
@@ -2930,105 +2884,22 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   }
 }
 
-/* ---- Strip editor (expandable Paper & shape) ------------------------------
-   Collapsed by default so the preview owns the space; horizontal strips
-   get room because editors no longer fight the preview for height. */
-.strip-editor {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--paper-2);
-  margin-bottom: 1.1rem;
-}
-
-.strip-editor-summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.85rem 1rem;
-  font-weight: 600;
-  font-size: 0.92rem;
-}
-
-.strip-editor-summary::-webkit-details-marker {
-  display: none;
-}
-
-.strip-editor-summary::after {
-  content: '+';
-  font-size: 1.25rem;
-  line-height: 1;
-  color: var(--dim);
-}
-
-.strip-editor[open] .strip-editor-summary::after {
-  content: '−';
-}
-
-.strip-editor-hint {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--dim);
-  font-weight: 400;
-  margin-right: auto;
-  margin-left: 0.8rem;
-  text-align: left;
-}
-
-.strip-editor-body {
-  padding: 0 1rem 1rem;
-  border-top: 1px solid var(--line);
-}
-
-.strip-editor-body .grouplabel:first-child {
-  margin-top: 0.9rem;
-}
-
-/* Horizontal strips: preview spans full panel width (was crushed by the
-   editor column). Panel stays viewport-height; strip fits by width. */
-@media (min-width: 981px) {
-  .strip-preview-panel:has(.strip-canvas[data-wide='true']) {
-    height: auto;
-  }
-
-  .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
-    width: 100%;
-    height: auto;
-    max-height: 100%;
-  }
-}
-
-/* Horizontal finish: preview owns the width. Panel height shrinks to the
-   strip instead of stretching full viewport with dead space. */
-@media (min-width: 981px) {
-  .strip-preview-panel:has(.strip-canvas[data-wide='true']) {
-    height: auto;
-    min-height: 0;
-    padding: 1rem;
-  }
-
-  .strip-preview-panel:has(.strip-canvas[data-wide='true']) .strip-canvas {
-    width: 100%;
-    height: auto;
-  }
-}
-
-/* ---- Finish: downloads under preview, editor as corner popover ---------
+/* ---- Finish: downloads under the strip, editor as a floating popover ----
    The editor floats (position:fixed via anchor measurement in JS) and
-   never occupies layout space, so it cannot compete with the camera
-   preview or the strip preview. Downloads sit directly under the strip. */
+   never occupies layout space. Downloads sit directly under the mount so
+   they share one desktop viewport with the strip. */
 .strip-preview-col {
   min-width: 0;
+  width: fit-content;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  align-items: center;
+  gap: 0.8rem;
 }
 
 .finish-downloads {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
@@ -3038,40 +2909,61 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   margin-top: 0;
 }
 
-.strip-editor-anchor {
-  position: relative;
-  margin-bottom: 1.1rem;
-}
-
-.strip-editor-btn {
-  width: 100%;
-  justify-content: space-between;
-}
-
 .strip-editor-pop {
   position: fixed;
   z-index: 110;
   width: min(92vw, 21rem);
   max-height: min(80dvh, 30rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow);
   padding: 1rem 1.1rem 1.1rem;
+  transform-origin: right center;
+  will-change: transform, opacity;
 }
 
 .strip-editor-pop.hidden {
   display: none;
 }
 
+.strip-editor-pop.is-opening {
+  animation: strip-editor-pop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.strip-editor-pop.is-closing {
+  animation: strip-editor-pop-out 150ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes strip-editor-pop-in {
+  from { opacity: 0; transform: translateX(16px) scale(0.94); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes strip-editor-pop-out {
+  from { opacity: 1; transform: translateX(0) scale(1); }
+  to { opacity: 0; transform: translateX(10px) scale(0.97); }
+}
+
 .strip-editor-pop-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.8rem;
   font-weight: 600;
+  font-size: 0.92rem;
   margin-bottom: 0.4rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip-editor-pop.is-opening,
+  .strip-editor-pop.is-closing {
+    animation: none;
+  }
 }
 
 @media (max-width: 980px) {
@@ -3081,38 +2973,53 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   }
 }
 
-/* Finish downloads: above the preview column on mobile stacking so the
-   primary action is never buried under the tall preview panel. */
-@media (max-width: 980px) {
-  /* Downloads first in DOM order on mobile (preview panel shrinks, actions
-     stay directly under it without the tall panel burying them). */
-  .strip-preview-col {
-    display: flex;
-    flex-direction: column;
+/* Phone: the editor becomes a bottom sheet that slides up and expands,
+   so the theme grid uses the thumb zone instead of a mid-screen popover. */
+@media (max-width: 640px) {
+  .strip-editor-pop.is-sheet {
+    z-index: 130;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 84dvh;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px));
+    transform-origin: bottom center;
+    animation-name: strip-editor-sheet-in;
   }
 
-  .finish-downloads {
-    order: 2;
+  .strip-editor-pop.is-sheet.is-closing {
+    animation-name: strip-editor-sheet-out;
   }
 
-  .strip-preview-panel {
-    order: 1;
+  @keyframes strip-editor-sheet-in {
+    from { opacity: 0; transform: translateY(28px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes strip-editor-sheet-out {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to { opacity: 0; transform: translateY(22px) scale(0.99); }
   }
 }
 
-/* ---- Paper & shape corner launcher (FAB) ---------------------------------
-   Fixed to the screen corner, zero layout space. The finish grid no
-   longer reserves a column for it, so horizontal strips can safely use
-   the full width. Chevron rotates when the popover is open. */
+/* ---- Edit photostrip theme launcher (FAB) --------------------------------
+   Zero layout space: the finish grid never reserves a column for it.
+   A pill in the bottom-right corner stays out of the strip's way on every
+   viewport and never overlaps the download column. */
 .strip-editor-fab {
   position: fixed;
-  right: max(1rem, env(safe-area-inset-right, 0px));
+  top: auto;
   bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
   z-index: 115;
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.7rem 0.9rem;
+  gap: 0.5rem;
+  padding: 0.7rem 0.95rem;
   border-radius: 999px;
   border: 1px solid var(--line-strong, var(--line));
   background: var(--paper);
@@ -3128,110 +3035,13 @@ body:has(#boot-screen:not(.hidden)) .scene-scrim {
   display: none;
 }
 
-.strip-editor-fab-hint {
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--dim);
-  font-weight: 400;
-}
-
 .strip-editor-fab-chevron {
+  transform: rotate(-90deg);
   transition: transform 0.18s ease;
 }
 
 .strip-editor-fab[aria-expanded='true'] .strip-editor-fab-chevron {
   transform: rotate(90deg);
-}
-
-@media (max-width: 640px) {
-  .strip-editor-fab-label {
-    display: none;
-  }
-
-  .strip-editor-fab {
-    padding: 0.7rem 0.8rem;
-  }
-}
-
-/* Wide strips: preview column spans the whole finish grid. */
-.finish-grid:has(.strip-canvas[data-wide='true']) .strip-preview-col {
-  grid-column: 1 / -1;
-}
-
-.finish-grid:has(.strip-canvas[data-wide='true']) .finish-controls {
-  grid-column: 1 / -1;
-}
-
-/* Paper & shape: right-edge centered tab (zero layout space).
-   Vertical text tab flush to the right edge, centered on screen height.
-   Popover opens to its left. Nothing in the finish grid reserves space
-   for it, so previews keep full width. */
-.strip-editor-fab {
-  position: fixed;
-  top: 50%;
-  transform: translateY(-50%);
-  right: 0;
-  bottom: auto;
-  border-radius: 12px 0 0 12px;
-  border-right: none;
-  writing-mode: vertical-rl;
-  padding: 0.9rem 0.55rem;
-  gap: 0.6rem;
-  max-height: 70dvh;
-}
-
-.strip-editor-fab .strip-editor-fab-label {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.04em;
-}
-
-.strip-editor-fab .strip-editor-fab-hint {
-  writing-mode: vertical-rl;
-}
-
-@media (max-width: 640px) {
-  .strip-editor-fab .strip-editor-fab-label {
-    display: inline;
-  }
-
-  .strip-editor-fab .strip-editor-fab-hint {
-    display: none;
-  }
-}
-
-/* Finish controls column is now empty scaffolding; keep caption space
-   out of the grid entirely (caption lives in the popover). */
-.finish-grid:has(.strip-canvas[data-wide='true']) .finish-controls:empty {
-  display: none;
-}
-
-/* Grid previews (2x2, 4x2): panel height follows the strip so downloads
-   directly under it stay in view. Classic tall strips keep the tall panel. */
-.strip-preview-panel:has(.strip-canvas[data-grid='true']) {
-  height: auto;
-  min-height: 0;
-  max-height: calc(100dvh - 150px);
-}
-
-.strip-preview-panel:has(.strip-canvas[data-grid='true']) .strip-canvas {
-  height: auto;
-  max-height: 100%;
-  width: auto;
-}
-
-/* Classic vertical strips: panel capped so the strip never pushes the
-   download actions off-screen on desktop. */
-@media (min-width: 981px) {
-  .strip-preview-panel:has(.strip-canvas[data-wide='false'][data-grid='false']) {
-    height: min(calc(100dvh - 210px), 640px);
-  }
-
-  .strip-preview-panel:has(.strip-canvas[data-wide='false'][data-grid='false']) .strip-canvas {
-    height: 100%;
-    width: auto;
-  }
 }
 
 /* ---- Welcome dialog ------------------------------------------------------
@@ -3486,23 +3296,6 @@ body.welcome-pending #boot-screen {
 }
 
 
-/* Finish fit guard: preview + downloads always share one screen.
-   Strip canvas is contain-fitted by max-height; panel never scrolls. */
-.strip-preview-panel {
-  overflow: hidden !important;
-}
-.strip-preview-panel .strip-canvas {
-  max-height: min(100%, calc(100dvh - 330px)) !important;
-  max-width: 100% !important;
-  width: auto !important;
-  height: auto !important;
-  object-fit: contain;
-}
-@media (max-width: 980px) {
-  .strip-preview-panel .strip-canvas {
-    max-height: min(100%, calc(100dvh - 360px)) !important;
-  }
-}
 
 /* Solo booth: nobody to talk to. No microphone UI, no meters. */
 body.solo-mode .mic-row,
