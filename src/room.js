@@ -6,13 +6,14 @@ import {
   guestConnect
 } from './webrtc.js';
 import {
-  computeBlendAlpha,
+  blendMasks,
   createSegmenter,
   decontaminateEdges,
   extractPersonMask,
   keepLargestPersonComponent,
   markGpuBroken,
   refineMask,
+  segmentationCanvasSize,
   sharpenConfidenceMask
 } from './segmentation.js';
 import { createCompositor, buildMaskPixels } from './compositor.js';
@@ -2085,27 +2086,29 @@ async function startSession(roomWatcher, opts = {}) {
   // ---- Vision & render loop ---------------------------------------------
 
   const segCanvas = document.createElement('canvas');
-  segCanvas.width = isLowEnd ? 384 : 512;
-  segCanvas.height = isLowEnd ? 216 : 288;
+  { // sized per-camera on first frames (aspect-preserved); defaults until then
+    const d = segmentationCanvasSize(1280, 720, isLowEnd ? 384 : 512);
+    segCanvas.width = d.width; segCanvas.height = d.height;
+  }
   const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
 
   const SEG_INTERVAL = isLowEnd ? 55 : 35;
 
   function smoothMask(slot, extracted) {
     const prev = slot.lastMask?.data;
-    const cur = extracted.data;
-    const alpha = computeBlendAlpha(prev, cur);
-    if (alpha < 1) {
-      if (!slot.blendBuf || slot.blendBuf.length !== cur.length) {
-        slot.blendBuf = new Float32Array(cur.length);
-      }
-      const blended = slot.blendBuf;
-      for (let i = 0; i < blended.length; i++) {
-        blended[i] = cur[i] * alpha + prev[i] * (1 - alpha);
-      }
-      extracted.data = blended;
-    }
+    if (prev) extracted.data = blendMasks(prev, extracted.data, extracted.width, extracted.height);
     return extracted;
+  }
+
+  function ensureSegCanvasFor(video) {
+    if (!video?.videoWidth) return;
+    const want = segmentationCanvasSize(video.videoWidth, video.videoHeight, isLowEnd ? 384 : 512);
+    if (segCanvas.width !== want.width || segCanvas.height !== want.height) {
+      segCanvas.width = want.width;
+      segCanvas.height = want.height;
+      // mask geometry changed; drop stale masks so blend sizes line up
+      for (const sl of [slots.host, slots.guest]) { sl.lastMask = null; sl.lastSegAt = 0; }
+    }
   }
 
   function trySegment() {
@@ -2118,6 +2121,7 @@ async function startSession(roomWatcher, opts = {}) {
     if (candidates.length === 0) return;
     const slot = candidates.reduce((a, b) => (a.lastSegAt <= b.lastSegAt ? a : b));
 
+    ensureSegCanvasFor(slot.video);
     segBusy = true;
     try {
       segCtx.drawImage(slot.video, 0, 0, segCanvas.width, segCanvas.height);
@@ -2125,8 +2129,11 @@ async function startSession(roomWatcher, opts = {}) {
         try {
           const extracted = extractPersonMask(result);
           if (extracted) {
-            extracted.data = keepLargestPersonComponent(
-              sharpenConfidenceMask(extracted.data, extracted.width, extracted.height),
+            // Component-select on RAW confidence first (soft wrists survive),
+            // then sharpen for display. Order matters: sharpening first
+            // pushed 0.35-confidence arms under the component threshold.
+            extracted.data = sharpenConfidenceMask(
+              keepLargestPersonComponent(extracted.data, extracted.width, extracted.height),
               extracted.width, extracted.height
             );
             const smoothed = smoothMask(slot, extracted);
@@ -2231,7 +2238,7 @@ async function startSession(roomWatcher, opts = {}) {
                 px = tmp.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, m.width, m.height);
               } catch { px = pixels; }
             }
-            finish({ data: sharpenConfidenceMask(m.data, m.width, m.height), width: m.width, height: m.height, pixels: px });
+            finish({ data: m.data, width: m.width, height: m.height, pixels: px });
           } catch { finish(null); }
           finally { clearTimeout(timer); try { result.close(); } catch {} }
         });
@@ -2241,12 +2248,16 @@ async function startSession(roomWatcher, opts = {}) {
 
   async function refinedEntries() {
     const base = buildEntries();
-    const masks = await Promise.all(base.map((e) => segmentSlotNow(slots[e.key], isLowEnd ? 384 : 512, isLowEnd ? 216 : 288)));
+    const masks = await Promise.all(base.map((e) => {
+        const v = slots[e.key]?.video;
+        const sz = segmentationCanvasSize(v?.videoWidth || 0, v?.videoHeight || 0, isLowEnd ? 384 : 512);
+        return segmentSlotNow(slots[e.key], sz.width, sz.height);
+      }));
     return base.map((entry, i) => {
       const fresh = masks[i];
       const m = fresh && fresh.data.length ? fresh : entry.mask;
       if (!m?.data) return entry;
-      const refined = refineMask(m.data, m.width, m.height);
+      const refined = refineMask(m.data, m.width, m.height, fresh?.pixels?.data ?? null);
       let sourcePixels = null;
       // Guided decontamination needs RGB at MASK resolution. The fresh
       // capture canvas is 960x540; masks come back at model size. Resize
